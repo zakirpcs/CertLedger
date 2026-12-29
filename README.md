@@ -15,9 +15,14 @@ Built with **FastAPI + PostgreSQL + Bootstrap 5**, deployed as a 4-service Docke
 
 ## Features
 
-- **Self-service portal** — generate a CSR in-browser, submit it, and track status by tracking ID or by name/email search.
+- **Private, sign-in-only portal** — the admin creates an account for each user (no self sign-up). Users sign in to generate a CSR in-browser, submit it, and see **only their own** requests and certificates under **My Certificates**. Temporary passwords must be replaced at first sign-in; the admin can disable accounts or reset passwords at any time.
 - **Admin review workflow** — dashboard with live stats, pending-request queue, sign / reject / revoke actions, and a full certificate ledger.
 - **Certificate lifecycle** — issue signed certificates, revoke with a reason, and publish a Certificate Revocation List (CRL).
+- **mTLS ready** — every certificate has a type: **Server**, **Client** or **Server + Client**, with the matching key usages (`serverAuth` / `clientAuth`). Requesters pick the type, admins can change it at signing, and server types must name a DNS name or IP.
+  - **Issue directly** — admins can create and sign a certificate in one step (key generated in their browser), with `.key`, `.crt`, full chain and `.p12` downloads.
+  - **`.p12` bundles** — users turn their certificate and their own `.key` into a password-protected `.p12` on the status page, entirely in the browser.
+  - **Public CRL** at `/crl.pem` and `/crl.der`, also served on the plain-HTTP port so certificates can point to it (`CRL_URL`).
+  - **mTLS guide** (`/mtls`) — nginx, Apache, HAProxy, Kubernetes and Python server set-up; curl, browser, Python, Node.js and Java clients; CRL refresh and troubleshooting.
 - **Record deletion** with safety guards:
   - **Pending** and **rejected** requests can be deleted at any time (never issued, not on the CRL).
   - **Revoked** certificates can only be deleted **after they expire** — removing one earlier would silently drop it from the CRL and un-revoke it.
@@ -73,10 +78,10 @@ cp .env.example .env
 docker compose up -d --build
 ```
 
-Then open **https://localhost** (the TLS cert is self-signed, so your browser will show a one-time warning).
+Then open **https://localhost:1443** (the TLS cert is self-signed, so your browser will show a one-time warning). Plain HTTP is on port 88.
 
-- **User portal:** https://localhost/
-- **Admin panel:** https://localhost/admin/login
+- **User portal:** https://localhost:1443/
+- **Admin panel:** https://localhost:1443/admin/login
 
 On first login the admin is guided through a one-time CA setup (common name, organization, country, validity).
 
@@ -91,6 +96,7 @@ Environment variables (see `.env.example`):
 | `ADMIN_PASSWORD` | ✅ | Password for the admin panel. |
 | `SECRET_KEY` | ✅ | Long random string used to sign admin session tokens. |
 | `DB_PASSWORD` | optional | PostgreSQL password (defaults to `certledger`). |
+| `CRL_URL` | optional | Revocation-list address written into issued certificates (CRL Distribution Point), e.g. `http://ca.example.com:88/crl.der`. Use the plain-HTTP port. Applies to certificates issued after it is set. |
 
 > ⚠️ `.env` holds secrets and is git-ignored — never commit it. Only `.env.example` is tracked.
 
@@ -99,17 +105,21 @@ Environment variables (see `.env.example`):
 ## Usage
 
 ### User flow
-1. **Generate CSR** (`/generate`) — create a key + CSR in the browser, or use your own OpenSSL command.
-2. **Submit CSR** (`/submit`) — upload the CSR with your contact details; receive a tracking ID.
-3. **Check Status** (`/status`) — look up by tracking ID or search by name/email.
-4. **Download** the signed certificate once approved, and install the **CA root** from the **Trust Store** (`/trust`).
+1. **Sign in** at `/login` with the account the admin created; choose your own password at first sign-in.
+2. **Generate CSR** (`/generate`) — choose the certificate type (Server, Client or Server + Client) and create a key + CSR in the browser, or use your own OpenSSL command.
+3. **Submit CSR** (`/submit`) — upload the CSR and choose the type; it is filed under your account.
+4. **My Certificates** (`/status`) — your requests and certificates, filterable by status.
+5. **Download** the signed certificate (or the full chain) once approved, build a **`.p12`** from it and your key if you need one, and install the **CA root** from the **Trust Store** (`/trust`).
+6. **Set up mTLS** with the **mTLS Guide** (`/mtls`).
 
 ### Admin flow
 1. **Sign in** at `/admin/login`.
 2. **Dashboard** — pending/issued/revoked/rejected counts, certificates expiring within 30 days, and recent activity.
-3. **Pending Requests** — review and **sign** or **reject** incoming CSRs.
+3. **Pending Requests** — review and **sign** or **reject** incoming CSRs; the certificate type can be changed before signing.
 4. **All Certificates** — filter by status, search, view details, **revoke** issued certs, and **delete** eligible records.
-5. **CA Information** — view CA details, download the CA certificate (`/ca.crt`) and the CRL (`/admin/crl.pem`).
+5. **Issue Certificate** — create a server or client certificate and sign it at once, for people and services that don't request their own; optionally link it to a user's account.
+6. **Users** — create portal accounts (with a generated or chosen temporary password), disable/enable them, reset passwords, delete them. Deleting an account keeps its certificates in the ledger.
+7. **CA Information** — view CA details, download the CA certificate (`/ca.crt`) and the CRL (`/crl.pem`, `/crl.der`).
 
 ---
 
@@ -126,11 +136,12 @@ Environment variables (see `.env.example`):
     ├── app/
     │   ├── main.py             # FastAPI app + template config
     │   ├── models.py           # CertificateRequest model, CertStatus enum
-    │   ├── ca_ops.py           # CA init, CSR signing, CRL generation
-    │   ├── auth.py             # admin session tokens
+    │   ├── ca_ops.py           # CA init, CSR signing per type (server/client), CRL generation
+    │   ├── auth.py             # session tokens, password hashing
+    │   ├── portal.py           # portal sign-in: current user, page protection, throttling
     │   └── routers/            # user (public) + admin routes
     ├── templates/              # Jinja2 templates (public + admin/)
-    └── static/                 # CSS, JS, vendored Bootstrap
+    └── static/                 # CSS, JS (certlib.js: in-browser keys, CSRs, .p12), vendored Bootstrap + forge
 ```
 
 ---
@@ -151,13 +162,16 @@ Static assets are cache-busted automatically via a `static_v` token (computed fr
 
 Reviewed against the **OWASP Top 10**. Protections in place:
 
-- **HTTPS everywhere** — HTTP is 301-redirected to HTTPS; **HSTS** enforces it. Self-signed by default — front it with a real certificate in production.
+- **HTTPS everywhere** — HTTP is 301-redirected to HTTPS; **HSTS** enforces it. The only exceptions are the public, signed `/ca.crt`, `/crl.pem` and `/crl.der` (GET only), which revocation checkers must be able to fetch without TLS. Self-signed by default — front it with a real certificate in production.
 - **Hardened headers** — a restrictive **Content-Security-Policy** (`default-src 'self'`, no external origins, `object-src 'none'`, `frame-ancestors 'self'`), plus `X-Frame-Options`, `X-Content-Type-Options`, and `Referrer-Policy`.
 - **Session cookies** are `HttpOnly`, `Secure`, and `SameSite=Lax` (the last mitigates CSRF on state-changing admin actions). Sessions are signed with `SECRET_KEY` and expire after 8 hours.
-- **Login brute-force throttling** — 5 failed attempts per IP within 5 minutes triggers a temporary block; passwords are compared in constant time.
+- **Login brute-force throttling** — admin: 5 failed attempts per IP within 5 minutes. Portal: 5 per account and 20 per IP within 5 minutes (so one office NAT doesn't lock everyone out). The client IP is taken from nginx's `X-Real-IP`, which clients can't forge. Passwords are compared in constant time.
+- **Portal accounts** — passwords are hashed with **scrypt**; unknown emails take as long as wrong passwords and get the same answer. Changing or resetting a password, or disabling an account, signs out that user's other sessions. User and admin session tokens are signed in separate contexts, so neither can stand in for the other.
+- **Per-user data** — users can open and download only their own requests; ownership is checked on every page and download. Only `/ca.crt`, `/crl.pem` and `/crl.der` are public.
 - **Fail-closed configuration** — the app refuses to start if `SECRET_KEY` or `ADMIN_PASSWORD` is unset or left at an insecure default.
 - **Injection-safe** — all database access is via the SQLAlchemy ORM (parameterized); templates use Jinja2 auto-escaping; download filenames are sanitized to prevent `Content-Disposition` header injection; uploaded CSRs are size-capped and signature-verified.
 - The CA private key and issued-certificate data live in the `ca-data` Docker volume — back it up and protect it accordingly.
+- **Private keys never reach the server** — keys made on the generator and Issue pages, and `.p12` bundles, are produced in the browser. The direct-issue API also refuses cross-origin requests.
 - Deleting a revoked certificate removes its serial from the CRL, which is why deletion is blocked until the certificate has expired.
 
 > Note: the admin panel is a single shared password (no per-user accounts) and issued certificates carry the SANs requested in the CSR — always review request details before signing.

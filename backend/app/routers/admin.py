@@ -1,16 +1,21 @@
+import re
 import json
 import time
+import uuid
 import datetime
+from urllib.parse import urlsplit
 from fastapi import APIRouter, Request, Form, Depends, HTTPException
-from fastapi.responses import HTMLResponse, RedirectResponse, Response
+from fastapi.responses import HTMLResponse, RedirectResponse, Response, JSONResponse
 from fastapi.templating import Jinja2Templates
 from sqlalchemy.orm import Session
 from sqlalchemy import func
 
 from ..database import get_db
-from ..models import CertificateRequest, CertStatus
-from ..ca_ops import ca_exists, init_ca, sign_csr, get_ca_info, generate_crl, parse_csr
-from ..auth import create_session_token, verify_session_token, check_password
+from ..models import CertificateRequest, CertStatus, User
+from ..ca_ops import (ca_exists, init_ca, sign_csr, get_ca_info, generate_crl, parse_csr,
+                      check_cert_type, CA_CERT_PATH, CERT_TYPES, DEFAULT_CERT_TYPE)
+from ..auth import (create_session_token, verify_session_token, check_password, hash_password,
+                    password_problem, generate_password)
 
 router = APIRouter(prefix="/admin")
 templates = Jinja2Templates(directory="templates")
@@ -33,10 +38,13 @@ _login_fails: dict[str, list[float]] = {}
 
 
 def _client_ip(request: Request) -> str:
-    # Behind the nginx proxy the real client IP is forwarded; fall back safely.
-    xff = request.headers.get("x-forwarded-for")
-    if xff:
-        return xff.split(",")[0].strip()
+    # nginx sets X-Real-IP to the address it received the connection from
+    # ($remote_addr). X-Forwarded-For can't be used: its first entry is
+    # whatever the client chose to send, so it would let anyone dodge the
+    # sign-in throttle by varying it.
+    real_ip = request.headers.get("x-real-ip")
+    if real_ip:
+        return real_ip.strip()
     return request.client.host if request.client else "unknown"
 
 
@@ -306,6 +314,7 @@ async def certificate_detail(
 
     return templates.TemplateResponse("admin/certificate_detail.html", {
         "request": request,
+        "owner": db.get(User, cert_req.user_id) if cert_req.user_id else None,
         "cert_req": cert_req,
         "subject": subject,
         "sans": sans,
@@ -321,6 +330,7 @@ async def sign_certificate(
     cert_id: int,
     request: Request,
     admin_notes: str = Form(""),
+    cert_type: str = Form(""),
     db: Session = Depends(get_db),
     _=Depends(require_admin),
 ):
@@ -331,8 +341,10 @@ async def sign_certificate(
     if cert_req.status != CertStatus.PENDING:
         raise HTTPException(status_code=400, detail="Only pending requests can be signed")
 
+    # The admin may change the type the requester asked for before signing.
+    chosen_type = cert_type or cert_req.cert_type or DEFAULT_CERT_TYPE
     try:
-        cert_pem, serial, issued_at, expires_at = sign_csr(cert_req.csr_pem, cert_req.validity_days or 365)
+        cert_pem, serial, issued_at, expires_at = sign_csr(cert_req.csr_pem, cert_req.validity_days or 365, chosen_type)
     except Exception as e:
         subject = json.loads(cert_req.subject_json or "{}")
         sans = json.loads(cert_req.sans_json or "[]")
@@ -347,6 +359,7 @@ async def sign_certificate(
 
     now = datetime.datetime.now(datetime.timezone.utc)
     cert_req.certificate_pem = cert_pem
+    cert_req.cert_type = chosen_type
     cert_req.serial_number = str(serial)
     cert_req.issued_at = issued_at
     cert_req.expires_at = expires_at
@@ -481,3 +494,182 @@ async def download_crl(db: Session = Depends(get_db), _=Depends(require_admin)):
         media_type="application/x-pem-file",
         headers={"Content-Disposition": 'attachment; filename="crl.pem"'},
     )
+
+
+# --- Issue directly (admin generates the key in the browser; signed at once) ---
+
+@router.get("/issue", response_class=HTMLResponse)
+async def issue_page(request: Request, db: Session = Depends(get_db), _=Depends(require_admin)):
+    if not ca_exists():
+        return RedirectResponse("/admin/setup", status_code=302)
+    users = db.query(User).filter(User.is_active.is_(True)).order_by(User.name).all()
+    return templates.TemplateResponse("admin/issue.html", {"request": request, "users": users})
+
+
+def _same_origin(request: Request) -> bool:
+    origin = request.headers.get("origin")
+    if not origin:
+        return True   # not sent by browsers for same-origin in some cases; SameSite cookie still applies
+    host = (request.headers.get("host") or "").split(":")[0]
+    return urlsplit(origin).hostname == host
+
+
+@router.post("/issue")
+async def issue_certificate(request: Request, db: Session = Depends(get_db), _=Depends(require_admin)):
+    if not _same_origin(request):
+        return JSONResponse({"error": "Cross-origin request refused"}, status_code=403)
+    if not ca_exists():
+        return JSONResponse({"error": "Set up the CA first"}, status_code=503)
+    try:
+        body = await request.json()
+    except Exception:
+        return JSONResponse({"error": "Expected a JSON body"}, status_code=400)
+
+    csr_pem = str(body.get("csr_pem") or "").strip()
+    name = str(body.get("requester_name") or "").strip()
+    email = str(body.get("requester_email") or "").strip().lower()
+    # Optionally linked to a portal account: the user then sees it under My Certificates.
+    owner = None
+    if body.get("user_id"):
+        try:
+            owner = db.get(User, int(body["user_id"]))
+        except (TypeError, ValueError):
+            owner = None
+        if not owner:
+            return JSONResponse({"error": "That user account no longer exists"}, status_code=400)
+        name, email = owner.name, owner.email
+    if not csr_pem.startswith("-----BEGIN") or len(csr_pem) > 64 * 1024:
+        return JSONResponse({"error": "A PEM certificate request (CSR) is required"}, status_code=400)
+    if not name or not email or "@" not in email or len(name) > 255 or len(email) > 255:
+        return JSONResponse({"error": "Enter who the certificate is for: a name and an email address"}, status_code=400)
+    try:
+        validity_days = int(body.get("validity_days") or 365)
+    except (TypeError, ValueError):
+        validity_days = 365
+    validity_days = min(max(validity_days, 1), 3650)
+
+    try:
+        csr_info = parse_csr(csr_pem)
+        cert_type = check_cert_type(str(body.get("cert_type") or ""), csr_info["sans"])
+        cert_pem, serial, issued_at, expires_at = sign_csr(csr_pem, validity_days, cert_type)
+    except ValueError as e:
+        return JSONResponse({"error": str(e)}, status_code=400)
+
+    now = datetime.datetime.now(datetime.timezone.utc)
+    cert_req = CertificateRequest(
+        tracking_id=str(uuid.uuid4()),
+        user_id=owner.id if owner else None,
+        requester_name=name,
+        requester_email=email,
+        requester_department=str(body.get("requester_department") or "").strip()[:255],
+        purpose=str(body.get("purpose") or "").strip()[:2000],
+        csr_pem=csr_pem,
+        common_name=csr_info["common_name"],
+        subject_json=json.dumps(csr_info["subject"]),
+        sans_json=json.dumps(csr_info["sans"]),
+        validity_days=validity_days,
+        cert_type=cert_type,
+        status=CertStatus.ISSUED,
+        certificate_pem=cert_pem,
+        serial_number=str(serial),
+        issued_at=issued_at,
+        expires_at=expires_at,
+        reviewed_at=now,
+        admin_notes="Issued directly by the admin",
+    )
+    db.add(cert_req)
+    db.commit()
+    with open(CA_CERT_PATH) as f:
+        ca_pem = f.read()
+    return JSONResponse({
+        "id": cert_req.id, "tracking_id": cert_req.tracking_id, "common_name": csr_info["common_name"],
+        "cert_type": cert_type, "serial": str(serial), "expires_at": expires_at.isoformat(),
+        "certificate_pem": cert_pem, "ca_pem": ca_pem,
+    })
+
+
+# --- Portal user accounts ---
+
+def _users_page(request: Request, db: Session, **extra):
+    counts = dict(db.query(CertificateRequest.user_id, func.count(CertificateRequest.id))
+                  .filter(CertificateRequest.user_id.isnot(None)).group_by(CertificateRequest.user_id).all())
+    users = db.query(User).order_by(User.is_active.desc(), User.name).all()
+    ctx = {"request": request, "users": users, "cert_counts": counts, "error": None, "notice": None,
+           "temp_password": None, "temp_for": None, "form": {}}
+    ctx.update(extra)
+    return templates.TemplateResponse("admin/users.html", ctx, status_code=400 if extra.get("error") else 200)
+
+
+@router.get("/users", response_class=HTMLResponse)
+async def users_list(request: Request, db: Session = Depends(get_db), _=Depends(require_admin)):
+    return _users_page(request, db)
+
+
+@router.post("/users", response_class=HTMLResponse)
+async def create_user(
+    request: Request,
+    name: str = Form(...),
+    email: str = Form(...),
+    department: str = Form(""),
+    password: str = Form(""),
+    db: Session = Depends(get_db),
+    _=Depends(require_admin),
+):
+    name, email, department = name.strip()[:255], email.strip().lower()[:255], department.strip()[:255]
+    form = {"name": name, "email": email, "department": department}
+    if not name or not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", email):
+        return _users_page(request, db, error="Enter a name and a valid email address.", form=form)
+    if db.query(User).filter(User.email == email).first():
+        return _users_page(request, db, error=f"An account for {email} already exists.", form=form)
+    generated = not password
+    password = password or generate_password()
+    problem = None if generated else password_problem(password, email)
+    if problem:
+        return _users_page(request, db, error=f"Password: {problem}", form=form)
+    user = User(name=name, email=email, department=department or None,
+                password_hash=hash_password(password), must_change_password=True)
+    db.add(user)
+    db.commit()
+    return _users_page(request, db, notice=f"Account created for {name}.",
+                       temp_password=password if generated else None, temp_for=user)
+
+
+def _get_user_or_404(db: Session, user_id: int) -> User:
+    user = db.get(User, user_id)
+    if not user:
+        raise HTTPException(status_code=404, detail="User not found")
+    return user
+
+
+@router.post("/users/{user_id}/toggle", response_class=HTMLResponse)
+async def toggle_user(user_id: int, request: Request, db: Session = Depends(get_db), _=Depends(require_admin)):
+    user = _get_user_or_404(db, user_id)
+    user.is_active = not user.is_active
+    user.session_epoch += 1            # signs them out now when disabling
+    db.commit()
+    return _users_page(request, db, notice=f"{user.name} {'enabled' if user.is_active else 'disabled'}."
+                       + ("" if user.is_active else " They are signed out and can't sign in."))
+
+
+@router.post("/users/{user_id}/reset", response_class=HTMLResponse)
+async def reset_user_password(user_id: int, request: Request, db: Session = Depends(get_db), _=Depends(require_admin)):
+    user = _get_user_or_404(db, user_id)
+    password = generate_password()
+    user.password_hash = hash_password(password)
+    user.must_change_password = True
+    user.session_epoch += 1
+    db.commit()
+    return _users_page(request, db, notice=f"Password reset for {user.name}. Their other sessions are signed out.",
+                       temp_password=password, temp_for=user)
+
+
+@router.post("/users/{user_id}/delete", response_class=HTMLResponse)
+async def delete_user(user_id: int, request: Request, db: Session = Depends(get_db), _=Depends(require_admin)):
+    user = _get_user_or_404(db, user_id)
+    name = user.name
+    # Their requests and certificates stay in the ledger (and on the CRL if
+    # revoked); they are only unlinked from the account.
+    db.query(CertificateRequest).filter(CertificateRequest.user_id == user.id).update({"user_id": None})
+    db.delete(user)
+    db.commit()
+    return _users_page(request, db, notice=f"Account for {name} deleted. Their certificates remain in the ledger.")

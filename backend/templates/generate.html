@@ -29,10 +29,25 @@
         <div class="gen-card-label">Certificate Identity</div>
 
         <div class="gen-field">
+          <span class="gen-label" id="certTypeLabel">Certificate Type</span>
+          <div class="gen-key-options gen-type-options" role="radiogroup" aria-labelledby="certTypeLabel">
+            {% for key, t in CERT_TYPES.items() %}
+            <label class="gen-key-opt">
+              <input type="radio" name="certType" value="{{ key }}" {% if key == 'server' %}checked{% endif %}>
+              <span class="gen-key-opt-body">
+                <span class="gen-key-opt-name">{{ t.label }}</span>
+                <span class="gen-key-opt-desc">{{ t.desc }}</span>
+              </span>
+            </label>
+            {% endfor %}
+          </div>
+        </div>
+
+        <div class="gen-field">
           <label class="gen-label" for="cn">Common Name <span class="gen-required">*</span></label>
           <input class="gen-input" type="text" id="cn" name="cn" required
                  placeholder="api.example.com" autocomplete="off" spellcheck="false">
-          <div class="gen-hint">Primary hostname, domain, or service name.</div>
+          <div class="gen-hint" id="cnHint">Primary hostname, domain, or service name.</div>
         </div>
 
         <div class="gen-field">
@@ -43,7 +58,7 @@
                    placeholder="Type hostname or IP, press Enter…" spellcheck="false" autocomplete="off">
           </div>
           <input type="hidden" id="sanHidden" name="sans">
-          <div class="gen-hint">DNS names and IPs this certificate must cover. <kbd>Enter</kbd> or <kbd>,</kbd> to add each one.</div>
+          <div class="gen-hint" id="sanHint">DNS names and IPs this certificate must cover. <kbd>Enter</kbd> or <kbd>,</kbd> to add each one.</div>
         </div>
       </div>
 
@@ -216,18 +231,17 @@
 
         <form id="submitToCA" class="gen-submit-form">
           <input type="hidden" id="submitCsrHidden">
+          <input type="hidden" name="cert_type" id="submitCertType" value="server">
           <div class="row g-3">
             <div class="col-sm-6">
-              <label class="gen-label">Your Name <span class="gen-required">*</span></label>
-              <input class="gen-input" type="text" name="requester_name" required placeholder="Jane Smith">
+              <span class="gen-label">Requested by</span>
+              <div class="gen-requester"><i class="bi bi-person-circle me-1"></i>{{ user.name }}
+                <span class="d-block small text-muted">{{ user.email }}</span></div>
             </div>
             <div class="col-sm-6">
-              <label class="gen-label">Email <span class="gen-required">*</span></label>
-              <input class="gen-input" type="email" name="requester_email" required placeholder="jane@example.com">
-            </div>
-            <div class="col-sm-6">
-              <label class="gen-label">Department</label>
-              <input class="gen-input" type="text" name="requester_department" placeholder="Engineering">
+              <label class="gen-label" for="genDept">Department</label>
+              <input class="gen-input" type="text" id="genDept" name="requester_department" maxlength="255"
+                     value="{{ user.department or '' }}" placeholder="Engineering">
             </div>
             <div class="col-sm-6">
               <label class="gen-label">Validity</label>
@@ -258,7 +272,8 @@
 
 {% block scripts %}
 <script src="/static/vendor/forge.min.js"></script>
-<script src="/static/js/generate.js"></script>
+<script src="/static/js/certlib.js?v={{ static_v }}"></script>
+<script src="/static/js/generate.js?v={{ static_v }}"></script>
 <script>
   document.getElementById('orgDetails').addEventListener('show.bs.collapse', () => {
     document.querySelector('.gen-chevron').style.transform = 'rotate(180deg)';

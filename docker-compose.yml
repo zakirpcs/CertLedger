@@ -30,6 +30,9 @@ services:
       - ADMIN_PASSWORD=${ADMIN_PASSWORD}
       - SECRET_KEY=${SECRET_KEY}
       - CA_DATA_DIR=/ca-data
+      # Written into issued certificates as their CRL Distribution Point, e.g.
+      # http://ca.example.com:88/crl.der (served on the HTTP port). Empty: none.
+      - CRL_URL=${CRL_URL:-}
       - DATABASE_URL=postgresql://certledger:${DB_PASSWORD:-certledger}@database:5432/certledger
     depends_on:
       database:

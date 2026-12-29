@@ -1,0 +1,159 @@
+{% extends "admin/base_admin.html" %}
+{% block title %}Issue Certificate{% endblock %}
+{% set active = 'issue' %}
+
+{% block breadcrumb %}
+<li class="breadcrumb-item active">Issue Certificate</li>
+{% endblock %}
+
+{% block content %}
+<div class="mb-4">
+  <h3 class="fw-bold mb-1"><i class="bi bi-plus-circle text-primary me-2"></i>Issue a Certificate</h3>
+  <p class="text-muted mb-0">Create a server or mTLS client certificate and sign it at once. The private key is generated in this
+    browser and is never sent to the server: download it (or the .p12) before leaving this page.</p>
+</div>
+
+<div class="row g-4">
+  <div class="col-lg-6">
+    <form id="issueForm" class="card shadow-sm border-0" novalidate autocomplete="off">
+      <div class="card-body p-4">
+        <div class="mb-3">
+          <span class="form-label fw-semibold d-block" id="issueTypeLabel">Certificate Type</span>
+          <div class="d-flex flex-column gap-2" role="radiogroup" aria-labelledby="issueTypeLabel">
+            {% for key, t in CERT_TYPES.items() %}
+            <label class="form-check border rounded p-2 ps-5 mb-0">
+              <input class="form-check-input" type="radio" name="cert_type" value="{{ key }}" {% if key == 'client' %}checked{% endif %}>
+              <span class="fw-semibold">{{ t.label }}</span>
+              <span class="d-block small text-muted">{{ t.desc }}</span>
+            </label>
+            {% endfor %}
+          </div>
+        </div>
+
+        <div class="mb-3">
+          <label class="form-label fw-semibold" for="iCn">Common Name <span class="text-danger">*</span></label>
+          <input class="form-control" id="iCn" required maxlength="64" spellcheck="false">
+          <div class="form-text" id="iCnHint"></div>
+        </div>
+        <div class="mb-3">
+          <label class="form-label fw-semibold" for="iSans">Subject Alternative Names</label>
+          <input class="form-control font-monospace" id="iSans" spellcheck="false"
+                 placeholder="api.example.com, 10.0.0.5, jane@example.com">
+          <div class="form-text" id="iSansHint"></div>
+        </div>
+
+        <div class="mb-3">
+          <label class="form-label fw-semibold" for="iUser">Portal account</label>
+          <select class="form-select" id="iUser">
+            <option value="">Not linked: enter a name and email below</option>
+            {% for u in users %}
+            <option value="{{ u.id }}" data-name="{{ u.name }}" data-email="{{ u.email }}" data-dept="{{ u.department or '' }}">{{ u.name }} · {{ u.email }}</option>
+            {% endfor %}
+          </select>
+          <div class="form-text">Link it to a user to show it in their My Certificates, where they can download the certificate again.
+            {% if not users %}<a href="/admin/users">Add users</a>.{% endif %}</div>
+        </div>
+
+        <div class="row g-3 mb-3">
+          <div class="col-sm-6">
+            <label class="form-label fw-semibold" for="iName">Issued to (name) <span class="text-danger">*</span></label>
+            <input class="form-control" id="iName" required maxlength="255" placeholder="Jane Smith">
+          </div>
+          <div class="col-sm-6">
+            <label class="form-label fw-semibold" for="iEmail">Email <span class="text-danger">*</span></label>
+            <input class="form-control" id="iEmail" type="email" required maxlength="255" placeholder="jane@example.com">
+          </div>
+          <div class="col-sm-6">
+            <label class="form-label fw-semibold" for="iDept">Department</label>
+            <input class="form-control" id="iDept" maxlength="255">
+          </div>
+          <div class="col-sm-6">
+            <label class="form-label fw-semibold" for="iOrg">Organization</label>
+            <input class="form-control" id="iOrg" maxlength="64">
+          </div>
+          <div class="col-12">
+            <label class="form-label fw-semibold" for="iPurpose">Purpose / Notes</label>
+            <input class="form-control" id="iPurpose" maxlength="2000" placeholder="e.g. mTLS client for the billing API">
+          </div>
+        </div>
+
+        <div class="row g-3 mb-3">
+          <div class="col-sm-6">
+            <label class="form-label fw-semibold" for="iValidity">Validity</label>
+            <select class="form-select" id="iValidity">
+              <option value="90">90 days</option>
+              <option value="180">180 days</option>
+              <option value="365" selected>1 year</option>
+              <option value="730">2 years</option>
+            </select>
+          </div>
+          <div class="col-sm-6">
+            <label class="form-label fw-semibold" for="iKey">Key</label>
+            <select class="form-select" id="iKey">
+              <option value="2048" selected>RSA 2048</option>
+              <option value="4096">RSA 4096 (slower)</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="row g-3 mb-3">
+          <div class="col-sm-6">
+            <label class="form-label fw-semibold" for="iP12Pass">.p12 password</label>
+            <input class="form-control" id="iP12Pass" type="password" minlength="8" autocomplete="new-password">
+          </div>
+          <div class="col-sm-6">
+            <label class="form-label fw-semibold" for="iP12Pass2">Repeat password</label>
+            <input class="form-control" id="iP12Pass2" type="password" minlength="8" autocomplete="new-password">
+          </div>
+          <div class="col-12 form-text mt-1">Optional: set one to also get a .p12 bundle (key + certificate + CA) to hand to the user or service.</div>
+        </div>
+
+        <div class="text-danger small mb-3" id="issueError" role="alert"></div>
+        <button type="submit" class="btn btn-primary px-4" id="issueBtn">
+          <i class="bi bi-pen-fill me-2"></i>Generate &amp; Issue
+        </button>
+      </div>
+    </form>
+  </div>
+
+  <div class="col-lg-6">
+    <div class="card shadow-sm border-0" id="issueResult" hidden>
+      <div class="card-header bg-success-subtle fw-semibold py-3">
+        <i class="bi bi-check-circle-fill text-success me-2"></i>Certificate issued
+      </div>
+      <div class="card-body">
+        <dl class="row small mb-3" id="issueSummary"></dl>
+        <div class="alert alert-warning border-0 small">
+          <i class="bi bi-exclamation-triangle-fill me-2"></i>The private key exists only in this browser tab.
+          Download it or the .p12 now: it can't be recovered later.
+        </div>
+        <div class="d-flex flex-wrap gap-2">
+          <a class="btn btn-success" id="dlP12" hidden><i class="bi bi-file-earmark-lock2 me-1"></i>.p12 bundle</a>
+          <a class="btn btn-outline-danger" id="dlKey"><i class="bi bi-key-fill me-1"></i>Private key (.key)</a>
+          <a class="btn btn-outline-success" id="dlCrt"><i class="bi bi-file-earmark-text me-1"></i>Certificate (.crt)</a>
+          <a class="btn btn-outline-success" id="dlChain"><i class="bi bi-link-45deg me-1"></i>Full chain (.pem)</a>
+          <a class="btn btn-outline-secondary" href="/ca.crt"><i class="bi bi-award me-1"></i>CA (.crt)</a>
+        </div>
+        <div class="mt-3"><a class="small" id="issueRecord" href="#">Open the certificate record →</a></div>
+      </div>
+    </div>
+    <div class="card border-0 bg-body-tertiary" id="issueHelp">
+      <div class="card-body small text-muted">
+        <p class="fw-semibold text-body mb-2"><i class="bi bi-info-circle me-1"></i>Which type?</p>
+        <ul class="mb-2 ps-3">
+          <li><strong>Server</strong>: the certificate a service presents to its clients (needs a DNS name or IP).</li>
+          <li><strong>Client</strong>: an identity a person, device or service presents to an mTLS server.</li>
+          <li><strong>Server + Client</strong>: a service that accepts mTLS connections and also calls other mTLS services.</li>
+        </ul>
+        <a href="/mtls">How to set up mTLS with these certificates →</a>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="/static/vendor/forge.min.js"></script>
+<script src="/static/js/certlib.js?v={{ static_v }}"></script>
+<script src="/static/js/issue.js?v={{ static_v }}"></script>
+{% endblock %}

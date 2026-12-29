@@ -1667,3 +1667,15 @@ body { background: #f8fafc; color: #1e293b; }
   transition: background 0.12s;
 }
 .cl-confirm-cancel:hover { background: #f3f4f6; }
+
+/* ── Certificate types (mTLS) ──────────────────────────────────── */
+.cl-type-badge { font-weight: 600; letter-spacing: .01em; }
+.cl-type-server { background: #e0e7ff; color: #3730a3; }
+.cl-type-client { background: #dcfce7; color: #166534; }
+.cl-type-both   { background: #fef3c7; color: #92400e; }
+.san-chip .san-type { font-size: .65rem; font-weight: 700; opacity: .7; margin-right: 4px; }
+
+/* ── Signed-in user in the portal header ───────────────────────── */
+.cl-user-chip span { max-width: 14ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cl-user-chip-active { border-color: #1d4edc; color: #1d4edc; }
+.gen-requester { font-size: .875rem; font-weight: 600; color: #111827; padding-top: 6px; }

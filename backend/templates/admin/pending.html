@@ -52,6 +52,7 @@
             <th>Common Name</th>
             <th>Requester</th>
             <th>SANs</th>
+            <th>Type</th>
             <th>Validity</th>
             <th>Submitted</th>
             <th>Action</th>
@@ -87,6 +88,7 @@
               <span class="text-muted small">None</span>
               {% endif %}
             </td>
+            <td>{% set ct = CERT_TYPES.get(r.cert_type or 'both') %}<span class="badge cl-type-badge cl-type-{{ r.cert_type or 'both' }}" title="{{ ct.desc }}">{{ ct.label }}</span></td>
             <td class="text-muted small">{{ r.validity_days }}d</td>
             <td class="text-muted small">{{ r.submitted_at.strftime('%Y-%m-%d %H:%M') if r.submitted_at else '—' }}</td>
             <td>

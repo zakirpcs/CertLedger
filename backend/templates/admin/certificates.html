@@ -65,6 +65,7 @@
           <tr>
             <th>#</th>
             <th>Common Name</th>
+            <th>Type</th>
             <th>Requester</th>
             <th>Status</th>
             <th>Serial</th>
@@ -81,6 +82,7 @@
               <strong class="d-block small">{{ r.common_name or '—' }}</strong>
               <span class="text-muted smaller font-monospace">{{ r.tracking_id[:8] }}…</span>
             </td>
+            <td>{% set ct = CERT_TYPES.get(r.cert_type or 'both') %}<span class="badge cl-type-badge cl-type-{{ r.cert_type or 'both' }}" title="{{ ct.desc }}">{{ ct.label }}</span></td>
             <td>
               <div class="small">{{ r.requester_name }}</div>
               <div class="text-muted smaller">{{ r.requester_email }}</div>

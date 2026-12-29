@@ -77,6 +77,15 @@
             <div class="cl-detail-label">Requested Validity</div>
             {{ cert_req.validity_days }} days
           </div>
+          <div class="col-6">
+            <div class="cl-detail-label">Portal Account</div>
+            {% if owner %}<a href="/admin/users">{{ owner.name }}</a>{% if not owner.is_active %} <span class="badge bg-secondary">disabled</span>{% endif %}
+            {% else %}<span class="text-muted">Not linked</span>{% endif %}
+          </div>
+          <div class="col-6">
+            <div class="cl-detail-label">Certificate Type</div>
+            {% set ct = CERT_TYPES.get(cert_req.cert_type or 'both') %}<span class="badge cl-type-badge cl-type-{{ cert_req.cert_type or 'both' }}" title="{{ ct.desc }}">{{ ct.label }}</span>
+          </div>
         </div>
       </div>
     </div>
@@ -177,6 +186,15 @@
       <div class="card-body">
         <p class="text-muted small mb-3">Review the CSR details carefully before signing. The certificate will be issued immediately.</p>
         <form method="post" action="/admin/certificate/{{ cert_req.id }}/sign">
+          <div class="mb-3">
+            <label class="form-label fw-semibold small" for="signType">Certificate Type</label>
+            <select class="form-select" name="cert_type" id="signType">
+              {% for key, t in CERT_TYPES.items() %}
+              <option value="{{ key }}" {% if key == (cert_req.cert_type or 'both') %}selected{% endif %}>{{ t.label }}: {{ t.desc }}</option>
+              {% endfor %}
+            </select>
+            <div class="form-text">As requested by the requester; change it here if needed. Server types need a DNS name or IP address in the SANs.</div>
+          </div>
           <div class="mb-3">
             <label class="form-label fw-semibold small">Admin Notes (optional)</label>
             <textarea class="form-control" name="admin_notes" rows="2"

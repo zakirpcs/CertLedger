@@ -32,12 +32,21 @@
       <a href="/admin/certificates" class="sidebar-link {% if active == 'certificates' %}active{% endif %}">
         <i class="bi bi-journal-text"></i> All Certificates
       </a>
+      <a href="/admin/issue" class="sidebar-link {% if active == 'issue' %}active{% endif %}">
+        <i class="bi bi-plus-circle"></i> Issue Certificate
+      </a>
+      <a href="/admin/users" class="sidebar-link {% if active == 'users' %}active{% endif %}">
+        <i class="bi bi-people"></i> Users
+      </a>
       <div class="sidebar-divider"></div>
       <a href="/admin/ca-info" class="sidebar-link {% if active == 'ca_info' %}active{% endif %}">
         <i class="bi bi-award-fill"></i> CA Information
       </a>
       <a href="/admin/crl.pem" class="sidebar-link" download="crl.pem">
         <i class="bi bi-file-earmark-x"></i> Download CRL
+      </a>
+      <a href="/mtls" class="sidebar-link">
+        <i class="bi bi-shield-lock"></i> mTLS Guide
       </a>
       <div class="sidebar-divider"></div>
       <a href="/" class="sidebar-link">

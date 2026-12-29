@@ -37,19 +37,17 @@
       <div class="card-body p-4">
         <form method="post" enctype="multipart/form-data" novalidate id="csrForm">
 
-          <h6 class="fw-semibold text-muted text-uppercase small mb-3">Your Information</h6>
+          <h6 class="fw-semibold text-muted text-uppercase small mb-3">Request Details</h6>
           <div class="row g-3 mb-4">
             <div class="col-md-6">
-              <label class="form-label fw-semibold">Full Name <span class="text-danger">*</span></label>
-              <input type="text" class="form-control" name="requester_name" required placeholder="Jane Smith">
+              <div class="form-label fw-semibold">Requested by</div>
+              <div class="form-control-plaintext py-1"><i class="bi bi-person-circle text-muted me-1"></i>{{ user.name }}
+                <span class="text-muted small">· {{ user.email }}</span></div>
             </div>
             <div class="col-md-6">
-              <label class="form-label fw-semibold">Email Address <span class="text-danger">*</span></label>
-              <input type="email" class="form-control" name="requester_email" required placeholder="jane@example.com">
-            </div>
-            <div class="col-md-6">
-              <label class="form-label fw-semibold">Department</label>
-              <input type="text" class="form-control" name="requester_department" placeholder="Engineering">
+              <label class="form-label fw-semibold" for="reqDept">Department</label>
+              <input type="text" class="form-control" id="reqDept" name="requester_department" maxlength="255"
+                     value="{{ user.department or '' }}" placeholder="Engineering">
             </div>
             <div class="col-md-12">
               <label class="form-label fw-semibold">Purpose / Notes</label>
@@ -74,6 +72,16 @@
                   <button type="button" class="btn btn-sm btn-link text-danger p-0" onclick="clearFile()">Remove</button>
                 </div>
               </div>
+            </div>
+
+            <div class="col-md-6">
+              <label class="form-label fw-semibold" for="certType">Certificate Type</label>
+              <select class="form-select" name="cert_type" id="certType">
+                {% for key, t in CERT_TYPES.items() %}
+                <option value="{{ key }}" {% if key == 'server' %}selected{% endif %}>{{ t.label }}</option>
+                {% endfor %}
+              </select>
+              <div class="form-text">Server: TLS for a website or API. Client: mTLS identity for a person, device or service. Server + Client: a service that does both.</div>
             </div>
 
             <div class="col-md-6">
