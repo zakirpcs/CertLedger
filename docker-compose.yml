@@ -8,8 +8,8 @@ services:
     container_name: certledger-frontend
     restart: unless-stopped
     ports:
-      - "80:80"
-      - "443:443"
+      - "88:80"
+      - "1443:443"
     volumes:
       - nginx-ssl:/etc/nginx/ssl
     depends_on:
