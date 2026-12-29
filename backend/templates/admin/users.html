@@ -7,9 +7,13 @@
 {% endblock %}
 
 {% block content %}
-<div class="mb-4">
-  <h3 class="fw-bold mb-1"><i class="bi bi-people-fill text-primary me-2"></i>Portal Users</h3>
-  <p class="text-muted mb-0">Only these people can sign in to the certificate portal. Each user sees only their own requests and certificates.</p>
+<div class="d-flex align-items-end justify-content-between flex-wrap gap-3 mb-4">
+  <div>
+    <h3 class="fw-bold mb-1"><i class="bi bi-people-fill text-primary me-2"></i>Portal Users
+      <span class="text-muted fs-6 fw-normal ms-1">{{ total }} account{{ '' if total == 1 else 's' }}</span></h3>
+    <p class="text-muted mb-0">Only these people can sign in to the certificate portal. Each sees only their own requests and certificates.</p>
+  </div>
+  <a href="/admin/users/new" class="btn btn-primary"><i class="bi bi-person-plus me-2"></i>Add user</a>
 </div>
 
 {% if error %}
@@ -24,127 +28,129 @@
     <div class="fw-semibold mb-2"><i class="bi bi-key-fill text-warning me-2"></i>Temporary password for {{ temp_for.name }} ({{ temp_for.email }})</div>
     <div class="d-flex align-items-center gap-2 flex-wrap mb-2">
       <code class="fs-5 px-3 py-2 bg-light border rounded user-select-all" id="tempPassword">{{ temp_password }}</code>
-      <button type="button" class="btn btn-sm btn-outline-secondary" id="copyTemp"><i class="bi bi-clipboard me-1"></i>Copy</button>
+      <button type="button" class="btn btn-sm btn-outline-secondary" data-copy="#tempPassword"><i class="bi bi-clipboard me-1"></i>Copy</button>
     </div>
-    <div class="small text-muted">Shown only now. Give it to the user privately; they must choose their own password when they first sign in.</div>
+    <div class="small text-muted">Shown only now. Give it to the user privately; they must choose their own password when they next sign in.</div>
   </div>
 </div>
 {% endif %}
 
-<div class="row g-4">
-  <div class="col-xl-8">
-    <div class="card shadow-sm border-0">
-      {% if users %}
-      <div class="table-responsive">
-        <table class="table table-hover mb-0 align-middle">
-          <thead class="table-light">
-            <tr>
-              <th>User</th>
-              <th>Department</th>
-              <th>Status</th>
-              <th class="text-center">Certificates</th>
-              <th>Last sign-in</th>
-              <th></th>
-            </tr>
-          </thead>
-          <tbody>
-            {% for u in users %}
-            <tr class="{{ '' if u.is_active else 'text-muted' }}">
-              <td>
-                <strong class="d-block small">{{ u.name }}</strong>
-                <span class="text-muted smaller">{{ u.email }}</span>
-              </td>
-              <td class="small">{{ u.department or '—' }}</td>
-              <td>
-                {% if not u.is_active %}<span class="badge bg-secondary">DISABLED</span>
-                {% elif u.must_change_password %}<span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle" title="Has not yet replaced the temporary password">INVITED</span>
-                {% else %}<span class="badge bg-success">ACTIVE</span>{% endif %}
-              </td>
-              <td class="text-center small">{{ cert_counts.get(u.id, 0) }}</td>
-              <td class="small text-muted">{{ u.last_login_at.strftime('%Y-%m-%d %H:%M') if u.last_login_at else 'never' }}</td>
-              <td class="text-end text-nowrap">
-                <form method="post" action="/admin/users/{{ u.id }}/reset" class="d-inline">
-                  <button type="button" class="btn btn-sm btn-outline-secondary" title="Reset password" aria-label="Reset password for {{ u.name }}"
-                          data-confirm-msg="Reset the password for {{ u.name }}? A new temporary password will be shown, and they will be signed out." data-confirm-type="warning">
-                    <i class="bi bi-key"></i>
-                  </button>
-                </form>
-                <form method="post" action="/admin/users/{{ u.id }}/toggle" class="d-inline">
-                  {% if u.is_active %}
-                  <button type="button" class="btn btn-sm btn-outline-warning" title="Disable" aria-label="Disable {{ u.name }}"
-                          data-confirm-msg="Disable {{ u.name }}? They are signed out and can't sign in until enabled again. Their certificates keep working." data-confirm-type="warning">
-                    <i class="bi bi-pause-circle"></i>
-                  </button>
-                  {% else %}
-                  <button type="submit" class="btn btn-sm btn-outline-success" title="Enable" aria-label="Enable {{ u.name }}">
-                    <i class="bi bi-play-circle"></i>
-                  </button>
-                  {% endif %}
-                </form>
-                <form method="post" action="/admin/users/{{ u.id }}/delete" class="d-inline">
-                  <button type="button" class="btn btn-sm btn-outline-danger" title="Delete" aria-label="Delete {{ u.name }}"
-                          data-confirm-msg="Delete the account for {{ u.name }}? Their certificates stay in the ledger and keep working; revoke them separately if needed." data-confirm-type="error">
-                    <i class="bi bi-trash"></i>
-                  </button>
-                </form>
-              </td>
-            </tr>
-            {% endfor %}
-          </tbody>
-        </table>
+<!-- Filters -->
+<div class="card shadow-sm border-0 mb-3">
+  <div class="card-body py-3">
+    <form method="get" action="/admin/users" class="d-flex flex-wrap align-items-center gap-3" role="search">
+      <div class="cl-search-input flex-grow-1" style="min-width: 240px">
+        <i class="bi bi-search"></i>
+        <input type="search" class="form-control" name="q" value="{{ q }}" placeholder="Search name, email or department" aria-label="Search users">
       </div>
-      {% else %}
-      <div class="card-body py-5 text-center text-muted">
-        <i class="bi bi-people fs-2 d-block mb-2"></i>No users yet. Create the first account with the form.
+      {% if status %}<input type="hidden" name="status" value="{{ status }}">{% endif %}
+      <div class="d-flex gap-2 flex-wrap" role="group" aria-label="Filter by status">
+        {% for key, label in [('', 'All'), ('active', 'Active'), ('invited', 'Invited'), ('disabled', 'Disabled')] %}
+        {% set n = total if not key else tally[key] %}
+        <a href="/admin/users?{{ 'status=' ~ key if key else '' }}{{ ('&' if key else '') ~ 'q=' ~ q|urlencode if q else '' }}"
+           class="btn btn-sm {{ 'btn-primary' if status == key else 'btn-outline-secondary' }}" {% if status == key %}aria-current="true"{% endif %}>
+          {{ label }} <span class="badge {{ 'bg-light text-primary' if status == key else 'bg-secondary-subtle text-secondary-emphasis' }} ms-1">{{ n }}</span>
+        </a>
+        {% endfor %}
       </div>
-      {% endif %}
-    </div>
-    <p class="small text-muted mt-3 mb-0"><i class="bi bi-info-circle me-1"></i>Disabling or deleting an account stops portal access only.
-      To stop a certificate from working, revoke it under <a href="/admin/certificates">All Certificates</a>.</p>
-  </div>
-
-  <div class="col-xl-4">
-    <div class="card shadow-sm border-0">
-      <div class="card-header bg-transparent fw-semibold py-3"><i class="bi bi-person-plus me-2"></i>Add user</div>
-      <div class="card-body">
-        <form method="post" action="/admin/users" autocomplete="off">
-          <div class="mb-3">
-            <label class="form-label fw-semibold small" for="uName">Full name <span class="text-danger">*</span></label>
-            <input class="form-control" id="uName" name="name" required maxlength="255" value="{{ form.name or '' }}">
-          </div>
-          <div class="mb-3">
-            <label class="form-label fw-semibold small" for="uEmail">Email <span class="text-danger">*</span></label>
-            <input class="form-control" id="uEmail" name="email" type="email" required maxlength="255" value="{{ form.email or '' }}">
-            <div class="form-text">They sign in with this address.</div>
-          </div>
-          <div class="mb-3">
-            <label class="form-label fw-semibold small" for="uDept">Department</label>
-            <input class="form-control" id="uDept" name="department" maxlength="255" value="{{ form.department or '' }}">
-          </div>
-          <div class="mb-3">
-            <label class="form-label fw-semibold small" for="uPass">Temporary password</label>
-            <input class="form-control" id="uPass" name="password" type="password" minlength="10" autocomplete="new-password">
-            <div class="form-text">Leave empty to generate one. The user replaces it at first sign-in.</div>
-          </div>
-          <button type="submit" class="btn btn-primary w-100"><i class="bi bi-person-plus me-2"></i>Create account</button>
-        </form>
-      </div>
-    </div>
+      {% if q %}<a href="/admin/users{{ '?status=' ~ status if status else '' }}" class="btn btn-sm btn-link text-decoration-none"><i class="bi bi-x"></i> Clear search</a>{% endif %}
+    </form>
   </div>
 </div>
+
+<!-- List -->
+<div class="card shadow-sm border-0">
+  {% if users %}
+  <div class="table-responsive">
+    <table class="table table-hover mb-0 align-middle">
+      <thead class="table-light">
+        <tr>
+          <th>User</th>
+          <th>Department</th>
+          <th>Status</th>
+          <th class="text-center">Certificates</th>
+          <th>Created</th>
+          <th>Last sign-in</th>
+          <th class="text-end">Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for u in users %}
+        {% set st = state_of(u) %}
+        <tr class="{{ 'text-muted' if st == 'disabled' else '' }}">
+          <td>
+            <div class="d-flex align-items-center gap-2">
+              <span class="cl-avatar {{ 'cl-avatar-off' if st == 'disabled' else '' }}" aria-hidden="true">{{ u.name[:1] | upper }}</span>
+              <div>
+                <strong class="d-block small">{{ u.name }}</strong>
+                <span class="text-muted smaller">{{ u.email }}</span>
+              </div>
+            </div>
+          </td>
+          <td class="small">{{ u.department or '—' }}</td>
+          <td>
+            {% if st == 'disabled' %}<span class="badge bg-secondary">DISABLED</span>
+            {% elif st == 'invited' %}<span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle" title="Has not yet replaced the temporary password">INVITED</span>
+            {% else %}<span class="badge bg-success">ACTIVE</span>{% endif %}
+          </td>
+          <td class="text-center small">{{ cert_counts.get(u.id, 0) }}</td>
+          <td class="small text-muted text-nowrap">{{ u.created_at.strftime('%Y-%m-%d') if u.created_at else '—' }}</td>
+          <td class="small text-muted text-nowrap">{{ u.last_login_at.strftime('%Y-%m-%d %H:%M') if u.last_login_at else 'never' }}</td>
+          <td class="text-end text-nowrap">
+            <form method="post" action="/admin/users/{{ u.id }}/reset" class="d-inline">
+              <button type="button" class="btn btn-sm btn-outline-secondary" title="Reset password" aria-label="Reset password for {{ u.name }}"
+                      data-confirm-msg="Reset the password for {{ u.name }}? A new temporary password will be shown, and they will be signed out." data-confirm-type="warning">
+                <i class="bi bi-key"></i>
+              </button>
+            </form>
+            <form method="post" action="/admin/users/{{ u.id }}/toggle" class="d-inline">
+              {% if u.is_active %}
+              <button type="button" class="btn btn-sm btn-outline-warning" title="Disable" aria-label="Disable {{ u.name }}"
+                      data-confirm-msg="Disable {{ u.name }}? They are signed out and can't sign in until enabled again. Their certificates keep working." data-confirm-type="warning">
+                <i class="bi bi-pause-circle"></i>
+              </button>
+              {% else %}
+              <button type="submit" class="btn btn-sm btn-outline-success" title="Enable" aria-label="Enable {{ u.name }}">
+                <i class="bi bi-play-circle"></i>
+              </button>
+              {% endif %}
+            </form>
+            <form method="post" action="/admin/users/{{ u.id }}/delete" class="d-inline">
+              <button type="button" class="btn btn-sm btn-outline-danger" title="Delete" aria-label="Delete {{ u.name }}"
+                      data-confirm-msg="Delete the account for {{ u.name }}? Their certificates stay in the ledger and keep working; revoke them separately if needed." data-confirm-type="error">
+                <i class="bi bi-trash"></i>
+              </button>
+            </form>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% elif total %}
+  <div class="card-body py-5 text-center text-muted">
+    <i class="bi bi-search fs-2 d-block mb-2"></i>No users match{% if q %} “{{ q }}”{% endif %}{% if status %} among {{ status }} accounts{% endif %}.
+    <div class="mt-3"><a href="/admin/users" class="btn btn-sm btn-outline-secondary">Show all users</a></div>
+  </div>
+  {% else %}
+  <div class="card-body py-5 text-center text-muted">
+    <i class="bi bi-people fs-2 d-block mb-2"></i>No users yet: nobody can sign in to the portal.
+    <div class="mt-3"><a href="/admin/users/new" class="btn btn-sm btn-primary"><i class="bi bi-person-plus me-1"></i>Add the first user</a></div>
+  </div>
+  {% endif %}
+</div>
+<p class="small text-muted mt-3 mb-0"><i class="bi bi-info-circle me-1"></i>Disabling or deleting an account stops portal access only.
+  To stop a certificate from working, revoke it under <a href="/admin/certificates">All Certificates</a>.</p>
 {% endblock %}
 
 {% block scripts %}
 <script>
-  const copyBtn = document.getElementById('copyTemp');
-  if (copyBtn) copyBtn.addEventListener('click', () => {
-    navigator.clipboard.writeText(document.getElementById('tempPassword').textContent)
+  document.querySelectorAll('[data-copy]').forEach((btn) => btn.addEventListener('click', () => {
+    navigator.clipboard.writeText(document.querySelector(btn.dataset.copy).textContent)
       .then(() => showCLToast('Temporary password copied.', 'success', 2500))
       .catch(() => showCLToast('Copy failed: select it and copy manually.', 'warning'));
-  });
-  // The page was produced by a POST: make reload / back not resubmit it.
-  if (location.pathname !== '/admin/users' || document.getElementById('tempPasswordCard') || {{ 'true' if notice or error else 'false' }}) {
-    history.replaceState(null, '', '/admin/users');
-  }
+  }));
+  // Pages produced by a POST (reset, disable, delete): make reload/back not resend it.
+  if (location.pathname !== '/admin/users') history.replaceState(null, '', '/admin/users');
 </script>
 {% endblock %}

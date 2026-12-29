@@ -615,48 +615,87 @@ async def issue_certificate(request: Request, db: Session = Depends(get_db), _=D
 
 # --- Portal user accounts ---
 
-def _users_page(request: Request, db: Session, **extra):
+USER_FILTERS = ("active", "invited", "disabled")
+
+
+def _user_state(u: User) -> str:
+    if not u.is_active:
+        return "disabled"
+    return "invited" if u.must_change_password else "active"
+
+
+def _users_page(request: Request, db: Session, q: str = "", status: str = "", **extra):
     counts = dict(db.query(CertificateRequest.user_id, func.count(CertificateRequest.id))
                   .filter(CertificateRequest.user_id.isnot(None)).group_by(CertificateRequest.user_id).all())
-    users = db.query(User).order_by(User.is_active.desc(), User.name).all()
-    ctx = {"request": request, "users": users, "cert_counts": counts, "error": None, "notice": None,
-           "temp_password": None, "temp_for": None, "form": {}}
+    everyone = db.query(User).order_by(User.is_active.desc(), User.name).all()
+    tally = {f: sum(1 for u in everyone if _user_state(u) == f) for f in USER_FILTERS}
+    q = q.strip()[:100]
+    needle = q.lower()
+    users = [u for u in everyone
+             if (status not in USER_FILTERS or _user_state(u) == status)
+             and (not needle or needle in u.name.lower() or needle in u.email or needle in (u.department or "").lower())]
+    ctx = {"request": request, "users": users, "total": len(everyone), "tally": tally, "cert_counts": counts,
+           "q": q, "status": status if status in USER_FILTERS else "", "state_of": _user_state,
+           "error": None, "notice": None, "temp_password": None, "temp_for": None}
     ctx.update(extra)
     return templates.TemplateResponse("admin/users.html", ctx, status_code=400 if extra.get("error") else 200)
 
 
 @router.get("/users", response_class=HTMLResponse)
-async def users_list(request: Request, db: Session = Depends(get_db), _=Depends(require_admin)):
-    return _users_page(request, db)
+async def users_list(request: Request, q: str = "", status: str = "", db: Session = Depends(get_db), _=Depends(require_admin)):
+    return _users_page(request, db, q=q, status=status)
+
+
+def _user_form(request: Request, form: dict | None = None, errors: dict | None = None, status_code: int = 200):
+    return templates.TemplateResponse("admin/user_form.html", {
+        "request": request, "form": form or {"password_mode": "generate"}, "errors": errors or {},
+    }, status_code=status_code)
+
+
+@router.get("/users/new", response_class=HTMLResponse)
+async def new_user_page(request: Request, _=Depends(require_admin)):
+    return _user_form(request)
 
 
 @router.post("/users", response_class=HTMLResponse)
 async def create_user(
     request: Request,
-    name: str = Form(...),
-    email: str = Form(...),
+    name: str = Form(""),
+    email: str = Form(""),
     department: str = Form(""),
+    password_mode: str = Form("generate"),
     password: str = Form(""),
+    confirm_password: str = Form(""),
     db: Session = Depends(get_db),
     _=Depends(require_admin),
 ):
     name, email, department = name.strip()[:255], email.strip().lower()[:255], department.strip()[:255]
-    form = {"name": name, "email": email, "department": department}
-    if not name or not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", email):
-        return _users_page(request, db, error="Enter a name and a valid email address.", form=form)
-    if db.query(User).filter(User.email == email).first():
-        return _users_page(request, db, error=f"An account for {email} already exists.", form=form)
-    generated = not password
-    password = password or generate_password()
-    problem = None if generated else password_problem(password, email)
-    if problem:
-        return _users_page(request, db, error=f"Password: {problem}", form=form)
+    mode = "set" if password_mode == "set" else "generate"
+    form = {"name": name, "email": email, "department": department, "password_mode": mode}
+    errors = {}
+    if not name:
+        errors["name"] = "Enter the person's full name."
+    if not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", email):
+        errors["email"] = "Enter a valid email address: they sign in with it."
+    elif db.query(User).filter(User.email == email).first():
+        errors["email"] = f"An account for {email} already exists."
+    if mode == "set":
+        problem = password_problem(password, email)
+        if problem:
+            errors["password"] = problem
+        elif password != confirm_password:
+            errors["confirm_password"] = "The passwords don't match."
+    if errors:
+        return _user_form(request, form, errors, status_code=400)
+
+    temp = password if mode == "set" else generate_password()
     user = User(name=name, email=email, department=department or None,
-                password_hash=hash_password(password), must_change_password=True)
+                password_hash=hash_password(temp), must_change_password=True)
     db.add(user)
     db.commit()
-    return _users_page(request, db, notice=f"Account created for {name}.",
-                       temp_password=password if generated else None, temp_for=user)
+    return templates.TemplateResponse("admin/user_created.html", {
+        "request": request, "user": user, "temp_password": temp if mode == "generate" else None,
+    })
 
 
 def _get_user_or_404(db: Session, user_id: int) -> User:
