@@ -95,12 +95,24 @@ def init_ca(common_name: str, org: str, country: str, validity_days: int = 3650)
         f.write("1000")
 
 
+# Loading the 4096-bit CA key takes ~0.45 s (the library validates it), so it
+# is loaded once and reused until the key or certificate file changes.
+_ca_cache: dict = {"stamp": None, "pair": None}
+
+
+def _ca_stamp():
+    return tuple((os.stat(p).st_mtime_ns, os.stat(p).st_size) for p in (CA_KEY_PATH, CA_CERT_PATH))
+
+
 def load_ca():
-    with open(CA_KEY_PATH, "rb") as f:
-        key = serialization.load_pem_private_key(f.read(), password=None)
-    with open(CA_CERT_PATH, "rb") as f:
-        cert = x509.load_pem_x509_certificate(f.read())
-    return key, cert
+    stamp = _ca_stamp()
+    if _ca_cache["stamp"] != stamp:
+        with open(CA_KEY_PATH, "rb") as f:
+            key = serialization.load_pem_private_key(f.read(), password=None)
+        with open(CA_CERT_PATH, "rb") as f:
+            cert = x509.load_pem_x509_certificate(f.read())
+        _ca_cache.update(stamp=stamp, pair=(key, cert))
+    return _ca_cache["pair"]
 
 
 def _next_serial() -> int:
@@ -212,9 +224,10 @@ def sign_csr(csr_pem: str, validity_days: int = 365, cert_type: str = "both") ->
 def get_ca_info() -> dict | None:
     if not ca_exists():
         return None
-    _, ca_cert = load_ca()
+    # Only the certificate is needed here, not the private key.
     with open(CA_CERT_PATH, "rb") as f:
         ca_pem = f.read().decode()
+    ca_cert = x509.load_pem_x509_certificate(ca_pem.encode())
 
     subject = {}
     for attr in ca_cert.subject:
