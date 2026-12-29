@@ -11,7 +11,9 @@ services:
       - "88:80"
       - "1443:443"
     volumes:
-      - nginx-ssl:/etc/nginx/ssl
+      # TLS certificate and key: certledger.crt / certledger.key in the certs
+      # folder on the host (CERTS_DIR, default ./certs). See certs/README.md.
+      - ${CERTS_DIR:-./certs}:/etc/nginx/ssl:ro
     depends_on:
       certificate:
         condition: service_completed_successfully
@@ -65,20 +67,18 @@ services:
       start_period: 10s
 
   # ── 4. Certificate ────────────────────────────────────────────
-  # One-shot init container: generates the nginx self-signed TLS
-  # certificate on first run and exits. The cert is stored in the
-  # nginx-ssl volume and reused on subsequent restarts.
+  # One-shot init container: if the certs folder has no certledger.crt and
+  # certledger.key, it writes a self-signed pair there and exits. Your own
+  # files (e.g. issued by this CA) are never overwritten.
   certificate:
     build: ./certificate
     container_name: certledger-certificate
     restart: "no"
     volumes:
-      - nginx-ssl:/certs
+      - ${CERTS_DIR:-./certs}:/certs
 
 volumes:
   ca-data:
     driver: local
   db-data:
-    driver: local
-  nginx-ssl:
     driver: local

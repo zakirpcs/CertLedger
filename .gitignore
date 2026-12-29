@@ -13,3 +13,7 @@ ca-data/
 
 # Debug screenshots
 problem*.png
+
+# TLS certificate and key (only the README is tracked)
+certs/*
+!certs/README.md
