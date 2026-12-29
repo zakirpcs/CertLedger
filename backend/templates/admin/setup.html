@@ -59,6 +59,28 @@
         </form>
       </div>
     </div>
+
+    <div class="card shadow-sm border-0 mt-4" id="restore">
+      <div class="card-body p-4">
+        <h5 class="fw-bold mb-1"><i class="bi bi-arrow-counterclockwise text-primary me-2"></i>Or restore from a backup</h5>
+        <p class="text-muted small mb-3">Moving CertLedger, or recovering from a lost server? Restore a CA backup instead: the same CA
+          (so every issued certificate and installed <code>ca.crt</code> keeps working), its certificate records, revocations and user accounts.</p>
+        {% if restore_error %}
+        <div class="alert alert-danger border-0 small" role="alert"><i class="bi bi-exclamation-triangle-fill me-2"></i>{{ restore_error }}</div>
+        {% endif %}
+        <form method="post" action="/admin/setup/restore" enctype="multipart/form-data" autocomplete="off">
+          <div class="mb-3">
+            <label class="form-label fw-semibold" for="rFile">Backup file (<code>.tar.gz.enc</code>)</label>
+            <input class="form-control" type="file" id="rFile" name="backup_file" required accept=".enc">
+          </div>
+          <div class="mb-3">
+            <label class="form-label fw-semibold" for="rPass">Backup passphrase</label>
+            <input class="form-control" type="password" id="rPass" name="passphrase" required autocomplete="off">
+          </div>
+          <button type="submit" class="btn btn-outline-primary px-4"><i class="bi bi-upload me-2"></i>Restore CA</button>
+        </form>
+      </div>
+    </div>
   </div>
 </div>
 {% endblock %}

@@ -7,6 +7,21 @@
 {% endblock %}
 
 {% block content %}
+{% if not backup.last_backup_at %}
+<div class="alert alert-warning border-0 shadow-sm d-flex align-items-center gap-3 mb-4" role="alert">
+  <i class="bi bi-shield-exclamation fs-4"></i>
+  <div class="flex-grow-1"><strong>The CA has never been backed up.</strong>
+    If this server's disk is lost, every certificate must be reissued and the CA reinstalled on every machine.</div>
+  <a href="/admin/backup" class="btn btn-warning btn-sm text-nowrap">Back up now</a>
+</div>
+{% elif backup.changes_since %}
+<div class="alert alert-info border-0 shadow-sm d-flex align-items-center gap-3 mb-4" role="status">
+  <i class="bi bi-cloud-arrow-down fs-4"></i>
+  <div class="flex-grow-1">{{ backup.changes_since }} certificate{{ 's were' if backup.changes_since != 1 else ' was' }} issued or revoked
+    since the last CA backup ({{ backup.last_backup_at.strftime('%Y-%m-%d %H:%M UTC') }}).</div>
+  <a href="/admin/backup" class="btn btn-outline-primary btn-sm text-nowrap">New backup</a>
+</div>
+{% endif %}
 <!-- Stat Cards -->
 <div class="row g-3 mb-4">
   <div class="col-6 col-lg-3">

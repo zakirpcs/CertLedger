@@ -4,7 +4,7 @@ import time
 import uuid
 import datetime
 from urllib.parse import urlsplit
-from fastapi import APIRouter, Request, Form, Depends, HTTPException
+from fastapi import APIRouter, Request, Form, Depends, HTTPException, UploadFile, File
 from fastapi.responses import HTMLResponse, RedirectResponse, Response, JSONResponse
 from fastapi.templating import Jinja2Templates
 from sqlalchemy.orm import Session
@@ -12,6 +12,7 @@ from sqlalchemy import func
 
 from ..database import get_db
 from ..models import CertificateRequest, CertStatus, User
+from .. import backup as ca_backup
 from ..ca_ops import (ca_exists, init_ca, sign_csr, get_ca_info, generate_crl, parse_csr,
                       check_cert_type, CA_CERT_PATH, CERT_TYPES, DEFAULT_CERT_TYPE)
 from ..auth import (create_session_token, verify_session_token, check_password, hash_password,
@@ -120,7 +121,7 @@ async def logout():
 async def setup_page(request: Request, _=Depends(require_admin)):
     if ca_exists():
         return RedirectResponse("/admin/dashboard", status_code=302)
-    return templates.TemplateResponse("admin/setup.html", {"request": request, "error": None})
+    return templates.TemplateResponse("admin/setup.html", {"request": request, "error": None, "restore_error": None})
 
 
 @router.post("/setup", response_class=HTMLResponse)
@@ -141,7 +142,30 @@ async def setup_ca(
         return templates.TemplateResponse("admin/setup.html", {
             "request": request,
             "error": str(e),
+            "restore_error": None,
         })
+
+
+@router.post("/setup/restore", response_class=HTMLResponse)
+async def restore_ca(
+    request: Request,
+    backup_file: UploadFile = File(...),
+    passphrase: str = Form(...),
+    db: Session = Depends(get_db),
+    _=Depends(require_admin),
+):
+    if ca_exists():
+        return RedirectResponse("/admin/dashboard", status_code=302)
+    try:
+        blob = await backup_file.read()
+        manifest = ca_backup.restore(db, ca_backup.read_backup(blob, passphrase))
+    except ca_backup.BackupError as e:
+        return templates.TemplateResponse("admin/setup.html", {"request": request, "error": None, "restore_error": str(e)},
+                                          status_code=400)
+    ca_backup.record_backup(manifest)   # the restored state is exactly what this backup holds
+    counts = manifest.get("counts", {})
+    return RedirectResponse(f"/admin/backup?restored={counts.get('certificate_requests', 0)}-{counts.get('users', 0)}",
+                            status_code=302)
 
 
 # --- Dashboard ---
@@ -186,6 +210,7 @@ async def dashboard(
 
     return templates.TemplateResponse("admin/dashboard.html", {
         "request": request,
+        "backup": ca_backup.backup_status(db),
         "counts": counts,
         "expiring_soon": expiring_soon,
         "recent": recent,
@@ -673,3 +698,45 @@ async def delete_user(user_id: int, request: Request, db: Session = Depends(get_
     db.delete(user)
     db.commit()
     return _users_page(request, db, notice=f"Account for {name} deleted. Their certificates remain in the ledger.")
+
+
+# --- CA backup (encrypted download; the passphrase is never stored) ---
+
+@router.get("/backup", response_class=HTMLResponse)
+async def backup_page(request: Request, restored: str = "", db: Session = Depends(get_db), _=Depends(require_admin)):
+    if not ca_exists():
+        return RedirectResponse("/admin/setup", status_code=302)
+    return templates.TemplateResponse("admin/backup.html", {
+        "request": request, "status": ca_backup.backup_status(db), "error": None, "restored": restored,
+        "ca_info": get_ca_info(), "min_len": ca_backup.MIN_PASSPHRASE, "iterations": ca_backup.PBKDF2_ITERATIONS,
+    })
+
+
+@router.post("/backup")
+async def download_backup(
+    request: Request,
+    passphrase: str = Form(...),
+    confirm_passphrase: str = Form(...),
+    db: Session = Depends(get_db),
+    _=Depends(require_admin),
+):
+    def fail(msg):
+        return templates.TemplateResponse("admin/backup.html", {
+            "request": request, "status": ca_backup.backup_status(db), "error": msg, "restored": "",
+            "ca_info": get_ca_info(), "min_len": ca_backup.MIN_PASSPHRASE, "iterations": ca_backup.PBKDF2_ITERATIONS,
+        }, status_code=400)
+    if len(passphrase) < ca_backup.MIN_PASSPHRASE:
+        return fail(f"Use a passphrase of at least {ca_backup.MIN_PASSPHRASE} characters.")
+    if passphrase != confirm_passphrase:
+        return fail("The passphrases don't match.")
+    try:
+        archive, manifest = ca_backup.build_backup(db)
+    except ca_backup.BackupError as e:
+        return fail(str(e))
+    blob = ca_backup.encrypt(archive, passphrase)
+    ca_backup.record_backup(manifest)
+    stamp = datetime.datetime.now(datetime.timezone.utc).strftime("%Y%m%d-%H%M")
+    return Response(content=blob, media_type="application/octet-stream", headers={
+        "Content-Disposition": f'attachment; filename="certledger-ca-backup-{stamp}.tar.gz.enc"',
+        "Cache-Control": "no-store",
+    })

@@ -1,0 +1,115 @@
+{% extends "admin/base_admin.html" %}
+{% block title %}CA Backup{% endblock %}
+{% set active = 'backup' %}
+
+{% block breadcrumb %}
+<li class="breadcrumb-item active">CA Backup</li>
+{% endblock %}
+
+{% block content %}
+<div class="mb-4">
+  <h3 class="fw-bold mb-1"><i class="bi bi-safe text-primary me-2"></i>CA Backup</h3>
+  <p class="text-muted mb-0">Download an encrypted copy of the CA and its ledger, and keep it away from this server.</p>
+</div>
+
+{% if restored %}
+{% set rc = restored.split('-') %}
+<div class="alert alert-success border-0 shadow-sm" role="status">
+  <i class="bi bi-check-circle-fill me-2"></i><strong>CA restored</strong> with {{ rc[0] }} certificate record{{ '' if rc[0] == '1' else 's' }}
+  and {{ rc[1] if rc|length > 1 else 0 }} user account{{ '' if rc[1] == '1' else 's' }}. Issued certificates keep working; check the CRL address
+  (<code>CRL_URL</code>) and the site certificate if the server's name or address changed.
+</div>
+{% endif %}
+{% if error %}
+<div class="alert alert-danger border-0 shadow-sm" role="alert"><i class="bi bi-exclamation-triangle-fill me-2"></i>{{ error }}</div>
+{% endif %}
+
+<div class="row g-4">
+  <div class="col-xl-7">
+    <div class="card shadow-sm border-0 mb-4">
+      <div class="card-body p-4">
+        <div class="d-flex align-items-center gap-3 mb-3">
+          {% if not status.last_backup_at %}
+          <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle px-3 py-2"><i class="bi bi-exclamation-triangle me-1"></i>Never backed up</span>
+          {% elif status.changes_since %}
+          <span class="badge bg-info-subtle text-info-emphasis border border-info-subtle px-3 py-2">{{ status.changes_since }} change{{ 's' if status.changes_since != 1 else '' }} since last backup</span>
+          {% else %}
+          <span class="badge bg-success-subtle text-success-emphasis border border-success-subtle px-3 py-2"><i class="bi bi-check2 me-1"></i>Backup up to date</span>
+          {% endif %}
+          {% if status.last_backup_at %}<span class="small text-muted">Last backup: {{ status.last_backup_at.strftime('%Y-%m-%d %H:%M UTC') }}</span>{% endif %}
+        </div>
+
+        <form method="post" action="/admin/backup" autocomplete="off" id="backupForm">
+          <input type="text" name="username" value="CertLedger CA backup" autocomplete="username" hidden>
+          <div class="row g-3 mb-3">
+            <div class="col-md-6">
+              <label class="form-label fw-semibold" for="bPass">Passphrase</label>
+              <input class="form-control" type="password" id="bPass" name="passphrase" required minlength="{{ min_len }}" autocomplete="new-password">
+            </div>
+            <div class="col-md-6">
+              <label class="form-label fw-semibold" for="bPass2">Repeat passphrase</label>
+              <input class="form-control" type="password" id="bPass2" name="confirm_passphrase" required minlength="{{ min_len }}" autocomplete="new-password">
+            </div>
+          </div>
+          <div class="form-text mb-3">At least {{ min_len }} characters; a few unrelated words work well. <strong>It can't be recovered:</strong>
+            without it the backup is useless. Keep it somewhere other than the file (e.g. a password manager).</div>
+          <button type="submit" class="btn btn-primary px-4" id="backupBtn"><i class="bi bi-download me-2"></i>Download encrypted backup</button>
+        </form>
+      </div>
+    </div>
+
+    <div class="card shadow-sm border-0">
+      <div class="card-header bg-transparent fw-semibold py-3"><i class="bi bi-arrow-counterclockwise me-2"></i>Restoring</div>
+      <div class="card-body small">
+        <ol class="mb-3 ps-3">
+          <li class="mb-1">Install CertLedger on the new server (same steps as the first time) and sign in as admin.</li>
+          <li class="mb-1">On the <em>Initialize Certificate Authority</em> page, use <strong>Restore from a backup</strong>: choose the file, enter the passphrase.</li>
+          <li>The same CA comes back with all certificate records, revocations and user accounts. Restore is refused on a CertLedger
+            that already has a CA, so a live CA can't be overwritten.</li>
+        </ol>
+        <p class="mb-2">Without CertLedger, the file opens with OpenSSL:</p>
+        <pre class="cl-code-block mb-0">openssl enc -d -aes-256-cbc -pbkdf2 -iter {{ iterations }} -md sha256 \
+    -in certledger-ca-backup-YYYYMMDD-HHMM.tar.gz.enc | tar xzv</pre>
+      </div>
+    </div>
+  </div>
+
+  <div class="col-xl-5">
+    <div class="card border-0 bg-body-tertiary mb-4">
+      <div class="card-body small">
+        <p class="fw-semibold text-body mb-2"><i class="bi bi-box-seam me-1"></i>What's in the file</p>
+        <ul class="ps-3 mb-0">
+          <li>The CA private key, CA certificate and serial counter{% if ca_info %} (<strong>{{ ca_info.common_name }}</strong>, valid until {{ ca_info.not_after.strftime('%Y-%m-%d') }}){% endif %}.</li>
+          <li>Every certificate record, including revocations, so revoked certificates stay revoked after a restore.</li>
+          <li>Portal user accounts (with their hashed passwords).</li>
+        </ul>
+      </div>
+    </div>
+    <div class="card border-0 bg-body-tertiary">
+      <div class="card-body small">
+        <p class="fw-semibold text-body mb-2"><i class="bi bi-shield-lock me-1"></i>Keeping it safe</p>
+        <ul class="ps-3 mb-0">
+          <li>Encrypted with AES-256, key derived from your passphrase (PBKDF2-SHA256, {{ "{:,}".format(iterations) }} rounds). The passphrase is never stored.</li>
+          <li>Store it <strong>off this server</strong>: an encrypted USB drive in a safe, a password manager's file storage, or another site. Two places is better than one.</li>
+          <li>Take a new backup after issuing or revoking certificates: the Dashboard reminds you.</li>
+          <li>Anyone with the file <em>and</em> the passphrase can issue certificates your machines trust. Keep them apart.</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  // The download is a file, so the page stays: clear the fields and show it worked.
+  document.getElementById('backupForm').addEventListener('submit', (e) => {
+    const a = document.getElementById('bPass'), b = document.getElementById('bPass2');
+    if (a.value !== b.value) { e.preventDefault(); showCLAlert("The passphrases don't match.", 'error'); return; }
+    setTimeout(() => {
+      a.value = ''; b.value = '';
+      showCLToast('Backup is being prepared and downloaded (takes a second). Store it off this server.', 'success', 6000);
+    }, 50);
+  });
+</script>
+{% endblock %}

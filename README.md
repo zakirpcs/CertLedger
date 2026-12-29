@@ -23,6 +23,7 @@ Built with **FastAPI + PostgreSQL + Bootstrap 5**, deployed as a 4-service Docke
   - **`.p12` bundles** — users turn their certificate and their own `.key` into a password-protected `.p12` on the status page, entirely in the browser.
   - **Public CRL** at `/crl.pem` and `/crl.der`, also served on the plain-HTTP port so certificates can point to it (`CRL_URL`).
   - **mTLS guide** (`/mtls`) — nginx, Apache, HAProxy, Kubernetes and Python server set-up; curl, browser, Python, Node.js and Java clients; CRL refresh and troubleshooting.
+- **Encrypted CA backup** — Admin → CA Backup downloads one file with the CA key, certificate, serial counter and the whole ledger (certificates, revocations, user accounts), AES-256-encrypted with a passphrase that is never stored. It opens with plain `openssl` too. A new installation restores it from the CA setup page; restore is refused once a CA exists. The Dashboard warns until a backup is taken, and when certificates change after it.
 - **Record deletion** with safety guards:
   - **Pending** and **rejected** requests can be deleted at any time (never issued, not on the CRL).
   - **Revoked** certificates can only be deleted **after they expire** — removing one earlier would silently drop it from the CRL and un-revoke it.
@@ -119,7 +120,8 @@ Environment variables (see `.env.example`):
 4. **All Certificates** — filter by status, search, view details, **revoke** issued certs, and **delete** eligible records.
 5. **Issue Certificate** — create a server or client certificate and sign it at once, for people and services that don't request their own; optionally link it to a user's account.
 6. **Users** — create portal accounts (with a generated or chosen temporary password), disable/enable them, reset passwords, delete them. Deleting an account keeps its certificates in the ledger.
-7. **CA Information** — view CA details, download the CA certificate (`/ca.crt`) and the CRL (`/crl.pem`, `/crl.der`).
+7. **CA Backup** — download an encrypted backup; keep the file and its passphrase off the server, in separate places.
+8. **CA Information** — view CA details, download the CA certificate (`/ca.crt`) and the CRL (`/crl.pem`, `/crl.der`).
 
 ---
 
