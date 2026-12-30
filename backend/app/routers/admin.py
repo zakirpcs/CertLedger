@@ -249,7 +249,8 @@ def _certificates_query(db: Session, status: str, search: str):
         query = query.filter(
             (CertificateRequest.common_name.ilike(like)) |
             (CertificateRequest.requester_name.ilike(like)) |
-            (CertificateRequest.requester_email.ilike(like))
+            (CertificateRequest.requester_email.ilike(like)) |
+            (CertificateRequest.serial_number.ilike(like))
         )
     return query.order_by(CertificateRequest.submitted_at.desc())
 

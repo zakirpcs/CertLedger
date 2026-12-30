@@ -7,132 +7,73 @@
 {% endblock %}
 
 {% block content %}
-<div class="d-flex justify-content-between align-items-start mb-4 flex-wrap gap-3">
-  <h3 class="fw-bold mb-0">
-    <i class="bi bi-journal-text text-primary me-2"></i>All Certificates
-    <span class="text-muted fs-6 fw-normal ms-2" id="certCount">{{ total }} result{{ 's' if total != 1 else '' }}</span>
-  </h3>
-</div>
-
-<!-- Filters -->
-<div class="card border-0 shadow-sm mb-4">
-  <div class="card-body py-3">
-    <form method="get" id="certFilterForm" class="d-flex gap-2 flex-wrap align-items-end" autocomplete="off">
-      <div>
-        <label class="form-label mb-1 small fw-semibold">Status</label>
-        <select class="form-select form-select-sm" name="status" style="min-width:130px" autocomplete="off">
-          <option value="">All</option>
-          {% for s in statuses %}
-          <option value="{{ s.value }}" {% if filter_status == s.value %}selected{% endif %}>{{ s.value | capitalize }}</option>
-          {% endfor %}
-        </select>
-      </div>
-      <div class="flex-grow-1" style="min-width:200px">
-        <label class="form-label mb-1 small fw-semibold">Search</label>
-        <div class="cl-search-input">
-          <i class="bi bi-search"></i>
-          <input type="text" class="form-control form-control-sm" name="search"
-                 value="{{ search }}" autocomplete="off"
-                 placeholder="Type 3+ characters to search…">
-        </div>
-      </div>
-      <div class="d-flex gap-2">
-        <a href="/admin/certificates" class="btn btn-sm btn-outline-secondary">
-          <i class="bi bi-x-lg me-1"></i>Clear
-        </a>
-        <button type="submit" class="btn btn-sm btn-outline-secondary" formaction="/admin/certificates.csv" title="Download the filtered list as a CSV file">
-          <i class="bi bi-filetype-csv me-1" aria-hidden="true"></i>Export CSV</button>
-      </div>
-    </form>
-  </div>
+<div class="d-flex align-items-baseline flex-wrap gap-2 mb-3">
+  <h3 class="fw-bold mb-0"><i class="bi bi-journal-text text-primary me-2" aria-hidden="true"></i>All Certificates</h3>
+  <span class="text-muted small" id="certCount">{{ total }} result{{ 's' if total != 1 else '' }}</span>
 </div>
 
 {% set badge_map = {'pending': 'warning', 'issued': 'success', 'revoked': 'danger', 'rejected': 'secondary'} %}
+<div class="card border-0 shadow-sm">
+  <form method="get" id="certFilterForm" class="d-flex gap-2 flex-wrap align-items-center p-2 p-md-3 border-bottom" autocomplete="off" role="search">
+    <label class="visually-hidden" for="certStatus">Status</label>
+    <select class="form-select form-select-sm cl-cert-status-filter" id="certStatus" name="status" autocomplete="off">
+      <option value="">All statuses</option>
+      {% for s in statuses %}
+      <option value="{{ s.value }}" {% if filter_status == s.value %}selected{% endif %}>{{ s.value | capitalize }}</option>
+      {% endfor %}
+    </select>
+    <label class="visually-hidden" for="certSearch">Search</label>
+    <div class="cl-search-input flex-grow-1 cl-cert-search">
+      <i class="bi bi-search" aria-hidden="true"></i>
+      <input type="text" class="form-control form-control-sm" id="certSearch" name="search" value="{{ search }}" autocomplete="off"
+             placeholder="Name, requester, email or serial (3+ characters)…">
+    </div>
+    <div class="d-flex gap-2">
+      <button type="submit" class="btn btn-sm btn-outline-secondary" formaction="/admin/certificates.csv" title="Download the filtered list as a CSV file">
+        <i class="bi bi-filetype-csv me-1" aria-hidden="true"></i>Export CSV</button>
+      <a href="/admin/certificates" class="btn btn-sm btn-outline-secondary">Clear</a>
+    </div>
+  </form>
 
-<div id="certResults">
-{% if not certs %}
-<div class="card border-0 shadow-sm">
-  <div class="card-body py-5 text-center text-muted">
-    <i class="bi bi-search fs-1 mb-3 d-block"></i>
-    <h5>No certificates found</h5>
-    <p class="mb-0">Try adjusting your filters.</p>
-  </div>
-</div>
-{% else %}
-<div class="card border-0 shadow-sm">
-  <div class="card-body p-0">
+  <div id="certResults">
+  {% if not certs %}
+  <p class="text-muted small text-center py-5 mb-0"><i class="bi bi-search me-2" aria-hidden="true"></i>No certificates match. Try another status or search.</p>
+  {% else %}
     <div class="table-responsive">
-      <table class="table table-hover mb-0 align-middle cl-stack">
+      <table class="table table-sm table-hover mb-0 align-middle cl-cert-table">
         <thead class="table-light">
           <tr>
-            <th>#</th>
-            <th>Common Name</th>
+            <th>Certificate</th>
             <th>Type</th>
             <th>Requester</th>
             <th>Status</th>
             <th>Serial</th>
-            <th>Issued</th>
             <th>Expires</th>
-            <th></th>
+            <th><span class="visually-hidden">Delete</span></th>
           </tr>
         </thead>
         <tbody>
           {% for r in certs %}
+          {% set soon = r.status == 'issued' and r.expires_at and (r.expires_at - now_naive).days < 30 %}
           <tr>
-            <td class="text-muted small">{{ r.id }}</td>
-            <td>
-              <strong class="d-block small">{{ r.common_name or '—' }}</strong>
-              <span class="text-muted smaller font-monospace">{{ r.tracking_id[:8] }}…</span>
-            </td>
-            <td>{% set ct = CERT_TYPES.get(r.cert_type or 'both') %}<span class="badge cl-type-badge cl-type-{{ r.cert_type or 'both' }}" title="{{ ct.desc }}">{{ ct.label }}</span></td>
-            <td>
-              <div class="small">{{ r.requester_name }}</div>
-              <div class="text-muted smaller">{{ r.requester_email }}</div>
-            </td>
-            <td>
-              <span class="badge bg-{{ badge_map.get(r.status, 'secondary') }}">{{ r.status | upper }}</span>
-            </td>
-            <td><code class="smaller">{{ r.serial_number or '—' }}</code></td>
-            <td class="text-muted small">{{ r.issued_at.strftime('%Y-%m-%d') if r.issued_at else '—' }}</td>
-            <td class="small">{{ r.expires_at.strftime('%Y-%m-%d') if r.expires_at else '—' }}</td>
-            <td>
-              <div class="d-flex gap-1">
-                <a href="/admin/certificate/{{ r.id }}" class="btn btn-sm btn-outline-secondary" title="View">
-                  <i class="bi bi-eye"></i>
-                </a>
-                {% if r.status == 'revoked' %}
-                {% if r.expires_at and r.expires_at <= now_naive %}
-                <form method="post" action="/admin/certificate/{{ r.id }}/delete" class="d-inline">
-                  <button type="button" class="btn btn-sm btn-outline-danger"
-                          data-confirm-msg="Permanently delete the revoked certificate for {{ r.common_name or 'this request' }}? It has expired and this cannot be recovered."
-                          data-confirm-type="danger" title="Delete (expired)">
-                    <i class="bi bi-trash3"></i>
-                  </button>
-                </form>
-                {% else %}
-                <button type="button" class="btn btn-sm btn-outline-secondary" disabled
-                        title="Deletable after expiry ({{ r.expires_at.strftime('%Y-%m-%d') if r.expires_at else 'unknown' }})">
-                  <i class="bi bi-lock"></i>
+            <td class="cl-cert-name"><a href="/admin/certificate/{{ r.id }}">{{ r.common_name or '—' }}</a></td>
+            <td class="cl-cert-type">{% set ct = CERT_TYPES.get(r.cert_type or 'both') %}<span class="badge cl-type-badge cl-type-{{ r.cert_type or 'both' }}" title="{{ ct.desc }}">{{ ct.label }}</span></td>
+            <td class="cl-cert-who" title="{{ r.requester_email }}">{{ r.requester_name }}</td>
+            <td class="cl-cert-state"><span class="badge cl-dash-status bg-{{ badge_map.get(r.status, 'secondary') }}-subtle text-{{ badge_map.get(r.status, 'secondary') }}-emphasis">{{ r.status | capitalize }}</span></td>
+            <td class="cl-cert-serial">{% if r.serial_number %}<code>{{ r.serial_number }}</code>{% else %}<span class="text-muted">—</span>{% endif %}</td>
+            <td class="cl-cert-expires{{ ' text-warning-emphasis fw-semibold' if soon else '' }}"{% if soon %} title="Expires in {{ (r.expires_at - now_naive).days }} days"{% endif %}>{% if r.expires_at %}{{ r.expires_at.strftime('%Y-%m-%d') }}{% else %}<span class="cl-cert-dash text-muted">—</span>{% endif %}</td>
+            <td class="cl-cert-act text-end{{ ' cl-cert-act-dated' if r.expires_at else '' }}">
+              {% set deletable = r.status in ('rejected', 'pending') or (r.status == 'revoked' and r.expires_at and r.expires_at <= now_naive) %}
+              {% if deletable %}
+              {% set what = {'rejected': 'the rejected request', 'pending': 'the pending request', 'revoked': 'the revoked, expired certificate'}[r.status] %}
+              <form method="post" action="/admin/certificate/{{ r.id }}/delete" class="d-inline">
+                <button type="button" class="btn btn-sm btn-link text-danger p-0 cl-cert-delete"
+                        data-confirm-msg="Permanently delete {{ what }} for {{ r.common_name or 'this request' }}? This cannot be recovered."
+                        data-confirm-type="danger" title="Delete" aria-label="Delete {{ r.common_name or 'this request' }}">
+                  <i class="bi bi-trash3" aria-hidden="true"></i>
                 </button>
-                {% endif %}
-                {% elif r.status == 'rejected' %}
-                <form method="post" action="/admin/certificate/{{ r.id }}/delete" class="d-inline">
-                  <button type="button" class="btn btn-sm btn-outline-danger"
-                          data-confirm-msg="Permanently delete the rejected request for {{ r.common_name or 'this request' }}? This cannot be recovered."
-                          data-confirm-type="danger" title="Delete">
-                    <i class="bi bi-trash3"></i>
-                  </button>
-                </form>
-                {% elif r.status == 'pending' %}
-                <form method="post" action="/admin/certificate/{{ r.id }}/delete" class="d-inline">
-                  <button type="button" class="btn btn-sm btn-outline-danger"
-                          data-confirm-msg="Permanently delete the pending request for {{ r.common_name or 'this request' }}? This cannot be recovered."
-                          data-confirm-type="danger" title="Delete">
-                    <i class="bi bi-trash3"></i>
-                  </button>
-                </form>
-                {% endif %}
-              </div>
+              </form>
+              {% endif %}
             </td>
           </tr>
           {% endfor %}
@@ -167,9 +108,8 @@
       </nav>
     </div>
     {% endif %}
+  {% endif %}
   </div>
-</div>
-{% endif %}
 </div>
 {% endblock %}
 
