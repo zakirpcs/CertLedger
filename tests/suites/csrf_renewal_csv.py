@@ -96,6 +96,10 @@ serial = db(f"select serial_number from certificate_requests where id={lap_id}")
 check("renewal request recorded with the old serial", f"renewing serial {serial}" in db("select summary from audit_events where action='certificate.requested' order by id desc limit 1"))
 ad = a.get(B + f"/admin/certificate/{srv['id']}").text
 check("admin certificate page has Renew", f"/admin/issue?renew={srv['id']}" in ad)
+dl = a.get(B + f"/admin/certificate/{srv['id']}/download"); ch = a.get(B + f"/admin/certificate/{srv['id']}/download?format=chain")
+check("admin downloads someone else's certificate (.crt and full chain)",
+      dl.status_code == 200 and dl.text.count("BEGIN CERTIFICATE") == 1 and ch.status_code == 200 and ch.text.count("BEGIN CERTIFICATE") == 2
+      and f"/admin/certificate/{srv['id']}/download" in ad, (dl.status_code, ch.status_code))
 ig = a.get(B + f"/admin/issue?renew={srv['id']}").text
 idata = json.loads(html.unescape(re.search(r'id="renewData">(.*?)</script>', ig, re.S).group(1)))
 check("admin renewal pre-fill: server, both SANs, 180 days", idata["cert_type"] == "server" and idata["sans"] == ["DNS:api.example.test", "IP:10.9.8.7"] and idata["validity"] == 180, idata)

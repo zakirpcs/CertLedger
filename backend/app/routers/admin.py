@@ -16,7 +16,7 @@ from ..database import get_db
 from ..models import CertificateRequest, CertStatus, User, AuditEvent
 from .. import backup as ca_backup
 from .. import audit, csrf, mailer, renewal
-from ..ca_ops import (ca_exists, init_ca, sign_csr, get_ca_info, generate_crl, parse_csr,
+from ..ca_ops import (certificate_file, ca_exists, init_ca, sign_csr, get_ca_info, generate_crl, parse_csr,
                       check_cert_type, CA_CERT_PATH, CERT_TYPES, DEFAULT_CERT_TYPE)
 from ..auth import (USER_COOKIE, ADMIN_PASSWORD, hash_password, verify_password, password_problem, username_problem,
                     generate_password)
@@ -332,20 +332,33 @@ async def certificate_detail(
     if not cert_req:
         raise HTTPException(status_code=404, detail="Request not found")
 
-    subject = json.loads(cert_req.subject_json or "{}")
-    sans = json.loads(cert_req.sans_json or "[]")
+    return templates.TemplateResponse("admin/certificate_detail.html", _detail_context(db, request, cert_req))
 
-    return templates.TemplateResponse("admin/certificate_detail.html", {
+
+@router.get("/certificate/{cert_id}/download")
+async def download_certificate(cert_id: int, format: str = "crt", db: Session = Depends(get_db), _=Depends(require_admin)):
+    """Administrators can download any issued certificate (the portal link is owner-only)."""
+    cert_req = db.get(CertificateRequest, cert_id)
+    if not cert_req or cert_req.status != CertStatus.ISSUED or not cert_req.certificate_pem:
+        raise HTTPException(status_code=404, detail="Certificate not found or not issued")
+    content, filename = certificate_file(cert_req, format)
+    return Response(content=content, media_type="application/x-pem-file",
+                    headers={"Content-Disposition": f'attachment; filename="{filename}"'})
+
+
+def _detail_context(db: Session, request: Request, cert_req: CertificateRequest, **extra) -> dict:
+    return {
         "request": request,
         "owner": db.get(User, cert_req.user_id) if cert_req.user_id else None,
         "cert_req": cert_req,
-        "subject": subject,
-        "sans": sans,
+        "subject": json.loads(cert_req.subject_json or "{}"),
+        "sans": json.loads(cert_req.sans_json or "[]"),
         "revocation_reasons": REVOCATION_REASONS,
         "now_naive": datetime.datetime.utcnow(),
-        "history": db.query(AuditEvent).filter(AuditEvent.target_url == f"/admin/certificate/{cert_id}")
+        "history": db.query(AuditEvent).filter(AuditEvent.target_url == f"/admin/certificate/{cert_req.id}")
                      .order_by(AuditEvent.at, AuditEvent.id).all(),
-    })
+        **extra,
+    }
 
 
 # --- Sign Certificate ---
@@ -371,16 +384,8 @@ async def sign_certificate(
     try:
         cert_pem, serial, issued_at, expires_at = sign_csr(cert_req.csr_pem, cert_req.validity_days or 365, chosen_type)
     except Exception as e:
-        subject = json.loads(cert_req.subject_json or "{}")
-        sans = json.loads(cert_req.sans_json or "[]")
-        return templates.TemplateResponse("admin/certificate_detail.html", {
-            "request": request,
-            "cert_req": cert_req,
-            "subject": subject,
-            "sans": sans,
-            "revocation_reasons": REVOCATION_REASONS,
-            "error": f"Signing failed: {e}",
-        })
+        return templates.TemplateResponse("admin/certificate_detail.html",
+                                          _detail_context(db, request, cert_req, error=f"Signing failed: {e}"))
 
     now = datetime.datetime.now(datetime.timezone.utc)
     cert_req.certificate_pem = cert_pem

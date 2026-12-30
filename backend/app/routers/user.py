@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session
 
 from ..database import get_db
 from ..models import CertificateRequest, CertStatus, User
-from ..ca_ops import parse_csr, ca_exists, check_cert_type, generate_crl, CA_CERT_PATH, DEFAULT_CERT_TYPE
+from ..ca_ops import parse_csr, ca_exists, check_cert_type, generate_crl, certificate_file, CA_CERT_PATH, DEFAULT_CERT_TYPE
 from ..ca_ops import CRL_URL as CRL_URL_PUBLIC
 from ..auth import (USER_COOKIE, LEGACY_ADMIN_COOKIE, SESSION_MAX_AGE, create_user_token, verify_password,
                     hash_password, password_problem, DUMMY_PASSWORD_HASH, MFA_COOKIE, MFA_MAX_AGE,
@@ -494,19 +494,7 @@ async def download_cert(tracking_id: str, request: Request, format: str = "crt",
     if not cert_req or cert_req.status != CertStatus.ISSUED or not cert_req.certificate_pem:
         raise HTTPException(status_code=404, detail="Certificate not found or not yet issued")
 
-    # common_name comes from the (attacker-controlled) CSR subject, so restrict
-    # the download filename to a safe character set to prevent header injection
-    # / Content-Disposition breakout.
-    base = cert_req.common_name or tracking_id
-    safe = re.sub(r"[^A-Za-z0-9._-]", "_", base).strip("._") or tracking_id
-    content = cert_req.certificate_pem
-    filename = f"{safe}.crt"
-    if format == "chain":
-        # Certificate followed by the CA: what servers send, so clients that
-        # trust the CA can build the chain.
-        with open(CA_CERT_PATH) as f:
-            content = cert_req.certificate_pem.rstrip() + "\n" + f.read()
-        filename = f"{safe}.fullchain.pem"
+    content, filename = certificate_file(cert_req, format)
     return Response(
         content=content,
         media_type="application/x-pem-file",

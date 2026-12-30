@@ -10,338 +10,116 @@
 {% block content %}
 {% set badge_map = {'pending': 'warning', 'issued': 'success', 'revoked': 'danger', 'rejected': 'secondary'} %}
 {% set b = badge_map.get(cert_req.status, 'secondary') %}
+{% set ct = CERT_TYPES.get(cert_req.cert_type or 'both') %}
+{% set extra_subject = subject.items() | rejectattr(0, 'equalto', 'commonName') | list %}
+{% set subj_short = {'organizationName': 'O', 'organizationalUnitName': 'OU', 'countryName': 'C', 'stateOrProvinceName': 'ST', 'localityName': 'L', 'emailAddress': 'Email'} %}
 
 {% if error %}
-<div class="alert alert-danger border-0 shadow-sm mb-4">
-  <i class="bi bi-exclamation-triangle-fill me-2"></i>{{ error }}
-</div>
+<div class="alert alert-danger border-0 shadow-sm py-2 mb-3" role="alert"><i class="bi bi-exclamation-triangle-fill me-2"></i>{{ error }}</div>
 {% endif %}
 
-<div class="d-flex align-items-center justify-content-between mb-4 flex-wrap gap-3">
-  <div>
-    <h3 class="fw-bold mb-1">
-      <code class="fs-5">{{ cert_req.common_name or 'Unknown' }}</code>
-    </h3>
-    <div class="d-flex align-items-center gap-2">
-      <span class="badge bg-{{ b }} px-3 py-2">{{ cert_req.status | upper }}</span>
-      <span class="text-muted small">Request #{{ cert_req.id }}</span>
-      <span class="text-muted small">&bull; Tracking: <code>{{ cert_req.tracking_id }}</code></span>
+<div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-3">
+  <div class="d-flex align-items-center flex-wrap gap-2 min-w-0">
+    <h3 class="fw-bold mb-0 cl-detail-cn">{{ cert_req.common_name or 'Unknown' }}</h3>
+    <span class="badge cl-dash-status bg-{{ b }}-subtle text-{{ b }}-emphasis">{{ cert_req.status | capitalize }}</span>
+    <span class="badge cl-type-badge cl-type-{{ cert_req.cert_type or 'both' }}" title="{{ ct.desc }}">{{ ct.label }}</span>
+  </div>
+  {% if cert_req.status == 'issued' %}
+  <div class="d-flex gap-2">
+    <a href="/admin/issue?renew={{ cert_req.id }}" class="btn btn-outline-primary btn-sm"><i class="bi bi-arrow-repeat me-1" aria-hidden="true"></i>Renew</a>
+    <div class="btn-group">
+      <a href="/admin/certificate/{{ cert_req.id }}/download" class="btn btn-success btn-sm"><i class="bi bi-download me-1" aria-hidden="true"></i>Download</a>
+      <button type="button" class="btn btn-success btn-sm dropdown-toggle dropdown-toggle-split" data-bs-toggle="dropdown" aria-expanded="false" aria-label="More download formats"></button>
+      <ul class="dropdown-menu dropdown-menu-end small">
+        <li><a class="dropdown-item" href="/admin/certificate/{{ cert_req.id }}/download">Certificate (.crt)</a></li>
+        <li><a class="dropdown-item" href="/admin/certificate/{{ cert_req.id }}/download?format=chain">Full chain, with the CA (.pem)</a></li>
+      </ul>
     </div>
   </div>
-  <div class="d-flex gap-2 flex-wrap">
-    {% if cert_req.status == 'issued' %}
-    <a href="/download/{{ cert_req.tracking_id }}" class="btn btn-success btn-sm">
-      <i class="bi bi-download me-1"></i>Download Cert
-    </a>
-    {% endif %}
-    <a href="/admin/certificates" class="btn btn-outline-secondary btn-sm">
-      <i class="bi bi-arrow-left me-1"></i>Back
-    </a>
-  </div>
+  {% endif %}
 </div>
 
-<div class="row g-4">
-  <!-- Left: Request Info -->
-  <div class="col-lg-6">
-    <div class="card border-0 shadow-sm mb-4">
-      <div class="card-header bg-transparent fw-semibold border-bottom py-3">
-        <i class="bi bi-person-circle me-2"></i>Requester Information
-      </div>
-      <div class="card-body">
-        <div class="row g-3">
-          <div class="col-6">
-            <div class="cl-detail-label">Full Name</div>
-            <strong>{{ cert_req.requester_name }}</strong>
+<div class="cl-detail-grid">
+  <div class="cl-detail-main">
+    <div class="card border-0 shadow-sm">
+      <div class="card-body py-3">
+        <dl class="cl-facts mb-0">
+          <div class="cl-fact-wide">
+            <dt>Requested by</dt>
+            <dd>
+              {% if owner %}<a href="/admin/users/{{ owner.id }}/edit" class="fw-semibold">{{ cert_req.requester_name }}</a>{% if not owner.is_active %} <span class="badge bg-secondary-subtle text-secondary-emphasis">account disabled</span>{% endif %}
+              {% else %}<span class="fw-semibold">{{ cert_req.requester_name }}</span>{% endif %}
+              {% if cert_req.requester_email %}<span class="text-muted"> · </span><a href="mailto:{{ cert_req.requester_email }}">{{ cert_req.requester_email }}</a>{% endif %}
+              {% if cert_req.requester_department %}<span class="text-muted"> · {{ cert_req.requester_department }}</span>{% endif %}
+            </dd>
           </div>
-          <div class="col-6">
-            <div class="cl-detail-label">Email</div>
-            <a href="mailto:{{ cert_req.requester_email }}">{{ cert_req.requester_email }}</a>
-          </div>
-          {% if cert_req.requester_department %}
-          <div class="col-6">
-            <div class="cl-detail-label">Department</div>
-            {{ cert_req.requester_department }}
-          </div>
-          {% endif %}
           {% if cert_req.purpose %}
-          <div class="col-12">
-            <div class="cl-detail-label">Purpose</div>
-            <p class="mb-0 text-muted small">{{ cert_req.purpose }}</p>
+          <div class="cl-fact-wide"><dt>Purpose</dt><dd>{{ cert_req.purpose }}</dd></div>
+          {% endif %}
+          {% if sans %}
+          <div class="cl-fact-wide">
+            <dt>Names (SANs)</dt>
+            <dd class="cl-detail-sans">{% for san in sans %}<code>{{ san }}</code>{% endfor %}</dd>
           </div>
           {% endif %}
-          <div class="col-6">
-            <div class="cl-detail-label">Submitted</div>
-            {{ cert_req.submitted_at.strftime('%Y-%m-%d %H:%M UTC') if cert_req.submitted_at else '—' }}
+          {% if extra_subject %}
+          <div class="cl-fact-wide">
+            <dt>Subject</dt>
+            <dd class="small">{% for k, v in extra_subject %}{{ subj_short.get(k, k) }}={{ v }}{{ ', ' if not loop.last }}{% endfor %}</dd>
           </div>
-          <div class="col-6">
-            <div class="cl-detail-label">Requested Validity</div>
-            {{ cert_req.validity_days }} days
+          {% endif %}
+          <div><dt>Submitted</dt><dd>{{ cert_req.submitted_at.strftime('%Y-%m-%d %H:%M') ~ ' UTC' if cert_req.submitted_at else '—' }}</dd></div>
+          {% if cert_req.status in ('pending', 'rejected') %}
+          <div><dt>Validity asked</dt><dd>{{ cert_req.validity_days }} days</dd></div>
+          {% endif %}
+          {% if cert_req.serial_number %}
+          <div><dt>Serial</dt><dd><code>{{ cert_req.serial_number }}</code></dd></div>
+          <div><dt>Issued</dt><dd>{{ cert_req.issued_at.strftime('%Y-%m-%d') if cert_req.issued_at else '—' }}</dd></div>
+          {% if cert_req.expires_at %}
+          {% set left = (cert_req.expires_at - now_naive).days %}
+          <div>
+            <dt>Expires</dt>
+            <dd title="{{ cert_req.expires_at.strftime('%Y-%m-%d %H:%M') }} UTC">
+              <span class="{{ 'text-warning-emphasis fw-semibold' if cert_req.status == 'issued' and 0 <= left < 30 else '' }}">{{ cert_req.expires_at.strftime('%Y-%m-%d') }}</span>
+              {% if cert_req.status == 'issued' %}<span class="text-muted small">{{ '(expired)' if left < 0 else '(in ' ~ left ~ ' day' ~ ('s' if left != 1 else '') ~ ')' }}</span>{% endif %}
+            </dd>
           </div>
-          <div class="col-6">
-            <div class="cl-detail-label">Portal Account</div>
-            {% if owner %}<a href="/admin/users">{{ owner.name }}</a>{% if not owner.is_active %} <span class="badge bg-secondary">disabled</span>{% endif %}
-            {% else %}<span class="text-muted">Not linked</span>{% endif %}
-          </div>
-          <div class="col-6">
-            <div class="cl-detail-label">Certificate Type</div>
-            {% set ct = CERT_TYPES.get(cert_req.cert_type or 'both') %}<span class="badge cl-type-badge cl-type-{{ cert_req.cert_type or 'both' }}" title="{{ ct.desc }}">{{ ct.label }}</span>
-          </div>
-        </div>
+          {% endif %}
+          {% endif %}
+          {% if cert_req.status == 'revoked' %}
+          <div><dt>Revoked</dt><dd class="text-danger">{{ cert_req.revoked_at.strftime('%Y-%m-%d %H:%M') ~ ' UTC' if cert_req.revoked_at else '—' }}</dd></div>
+          <div><dt>Reason</dt><dd class="text-danger">{{ cert_req.revocation_reason or 'Unspecified' }}</dd></div>
+          {% endif %}
+          {% if cert_req.admin_notes %}
+          <div class="cl-fact-wide"><dt>{{ 'Rejection reason' if cert_req.status == 'rejected' else 'Admin notes' }}</dt><dd>{{ cert_req.admin_notes }}</dd></div>
+          {% endif %}
+        </dl>
       </div>
+      <details class="cl-detail-pem border-top">
+        <summary class="px-3 py-2 small fw-semibold">{{ 'Certificate and CSR (PEM)' if cert_req.certificate_pem else 'CSR (PEM)' }}</summary>
+        <div class="px-3 pb-3">
+          {% if cert_req.certificate_pem %}
+          <div class="d-flex align-items-center justify-content-between mb-1">
+            <span class="cl-detail-label mb-0">Certificate</span>
+            <button type="button" class="btn btn-link btn-sm p-0" data-copy="#certPem"><i class="bi bi-clipboard me-1" aria-hidden="true"></i>Copy</button>
+          </div>
+          <textarea class="form-control font-monospace small mb-3" id="certPem" rows="5" readonly onclick="this.select()" aria-label="Certificate PEM">{{ cert_req.certificate_pem }}</textarea>
+          {% endif %}
+          <div class="d-flex align-items-center justify-content-between mb-1">
+            <span class="cl-detail-label mb-0">Certificate signing request</span>
+            <button type="button" class="btn btn-link btn-sm p-0" data-copy="#csrPem"><i class="bi bi-clipboard me-1" aria-hidden="true"></i>Copy</button>
+          </div>
+          <textarea class="form-control font-monospace small" id="csrPem" rows="5" readonly onclick="this.select()" aria-label="CSR PEM">{{ cert_req.csr_pem }}</textarea>
+        </div>
+      </details>
     </div>
-
-    <!-- CSR Subject -->
-    <div class="card border-0 shadow-sm mb-4">
-      <div class="card-header bg-transparent fw-semibold border-bottom py-3">
-        <i class="bi bi-file-earmark-code me-2"></i>CSR Subject
-      </div>
-      <div class="card-body">
-        <div class="row g-2">
-          {% set label_map = {
-            'commonName': 'Common Name',
-            'organizationName': 'Organization',
-            'organizationalUnitName': 'Org Unit',
-            'countryName': 'Country',
-            'stateOrProvinceName': 'State',
-            'localityName': 'Locality',
-            'emailAddress': 'Email',
-          } %}
-          {% for key, val in subject.items() %}
-          <div class="col-6">
-            <div class="cl-detail-label">{{ label_map.get(key, key) }}</div>
-            <strong class="small">{{ val }}</strong>
-          </div>
-          {% endfor %}
-        </div>
-        {% if sans %}
-        <hr class="my-3">
-        <div class="cl-detail-label mb-2">Subject Alternative Names</div>
-        <div class="d-flex flex-wrap gap-1">
-          {% for san in sans %}
-          <span class="badge bg-light text-dark border">{{ san }}</span>
-          {% endfor %}
-        </div>
-        {% endif %}
-      </div>
-    </div>
-
-    <!-- Certificate Info (if issued) -->
-    {% if cert_req.status == 'issued' %}
-    <div class="card border-0 shadow-sm mb-4">
-      <div class="card-header bg-transparent fw-semibold border-bottom py-3">
-        <i class="bi bi-shield-check text-success me-2"></i>Issued Certificate
-      </div>
-      <div class="card-body">
-        <div class="row g-3">
-          <div class="col-6">
-            <div class="cl-detail-label">Serial Number</div>
-            <code class="small">{{ cert_req.serial_number }}</code>
-          </div>
-          <div class="col-6">
-            <div class="cl-detail-label">Issued At</div>
-            {{ cert_req.issued_at.strftime('%Y-%m-%d %H:%M UTC') if cert_req.issued_at else '—' }}
-          </div>
-          <div class="col-6">
-            <div class="cl-detail-label">Valid Until</div>
-            <strong>{{ cert_req.expires_at.strftime('%Y-%m-%d %H:%M UTC') if cert_req.expires_at else '—' }}</strong>
-          </div>
-        </div>
-        <hr class="mt-3 mb-3">
-        <div class="cl-detail-label mb-1">Certificate PEM</div>
-        <textarea class="form-control font-monospace small" rows="6" readonly
-                  onclick="this.select()">{{ cert_req.certificate_pem }}</textarea>
-        <a href="/admin/issue?renew={{ cert_req.id }}" class="btn btn-outline-primary btn-sm mt-3">
-          <i class="bi bi-arrow-repeat me-1" aria-hidden="true"></i>Renew: issue a replacement</a>
-      </div>
-    </div>
-    {% endif %}
-
-    {% if cert_req.status == 'revoked' %}
-    <div class="card border-0 shadow-sm border-danger-subtle mb-4">
-      <div class="card-header bg-transparent fw-semibold border-bottom py-3 text-danger">
-        <i class="bi bi-x-circle-fill me-2"></i>Revocation Details
-      </div>
-      <div class="card-body">
-        <div class="row g-3">
-          <div class="col-6">
-            <div class="cl-detail-label">Revoked At</div>
-            {{ cert_req.revoked_at.strftime('%Y-%m-%d %H:%M UTC') if cert_req.revoked_at else '—' }}
-          </div>
-          <div class="col-6">
-            <div class="cl-detail-label">Reason</div>
-            <span class="badge bg-danger">{{ cert_req.revocation_reason or 'Unspecified' }}</span>
-          </div>
-        </div>
-      </div>
-    </div>
-    {% endif %}
   </div>
 
-  <!-- Right: Actions -->
-  <div class="col-lg-6">
-    <!-- Admin Actions -->
-    {% if cert_req.status == 'pending' %}
-    <div class="card border-0 shadow-sm mb-4 border-top border-4 border-warning">
-      <div class="card-header bg-transparent fw-semibold border-bottom py-3">
-        <i class="bi bi-pen-fill text-warning me-2"></i>Sign Certificate
-      </div>
-      <div class="card-body">
-        <p class="text-muted small mb-3">Review the CSR details carefully before signing. The certificate will be issued immediately.</p>
-        <form method="post" action="/admin/certificate/{{ cert_req.id }}/sign">
-          <div class="mb-3">
-            <label class="form-label fw-semibold small" for="signType">Certificate Type</label>
-            <select class="form-select" name="cert_type" id="signType">
-              {% for key, t in CERT_TYPES.items() %}
-              <option value="{{ key }}" {% if key == (cert_req.cert_type or 'both') %}selected{% endif %}>{{ t.label }}: {{ t.desc }}</option>
-              {% endfor %}
-            </select>
-            <div class="form-text">As requested by the requester; change it here if needed. Server types need a DNS name or IP address in the SANs.</div>
-          </div>
-          <div class="mb-3">
-            <label class="form-label fw-semibold small">Admin Notes (optional)</label>
-            <textarea class="form-control" name="admin_notes" rows="2"
-                      placeholder="Internal notes about this certificate…"></textarea>
-          </div>
-          <button type="button" class="btn btn-success w-100 py-2 fw-semibold"
-                  data-confirm-msg="Sign and issue certificate for {{ cert_req.common_name }}?"
-                  data-confirm-type="warning">
-            <i class="bi bi-pen-fill me-2"></i>Sign & Issue Certificate
-          </button>
-        </form>
-        <hr>
-        <form method="post" action="/admin/certificate/{{ cert_req.id }}/reject">
-          <div class="mb-3">
-            <label class="form-label fw-semibold small">Rejection Reason</label>
-            <textarea class="form-control" name="admin_notes" rows="2"
-                      placeholder="Reason for rejection…"></textarea>
-          </div>
-          <button type="button" class="btn btn-outline-danger w-100"
-                  data-confirm-msg="Reject this certificate request? The requester will need to resubmit."
-                  data-confirm-type="danger">
-            <i class="bi bi-x-circle me-2"></i>Reject Request
-          </button>
-        </form>
-      </div>
-    </div>
-    {% endif %}
-
-    {% if cert_req.status == 'issued' %}
-    <div class="card border-0 shadow-sm mb-4 border-top border-4 border-danger">
-      <div class="card-header bg-transparent fw-semibold border-bottom py-3">
-        <i class="bi bi-x-circle-fill text-danger me-2"></i>Revoke Certificate
-      </div>
-      <div class="card-body">
-        <p class="text-muted small mb-3">
-          Revoking a certificate adds it to the CRL. The certificate holder will need to request a new one.
-        </p>
-        <form method="post" action="/admin/certificate/{{ cert_req.id }}/revoke">
-          <div class="mb-3">
-            <label class="form-label fw-semibold small">Revocation Reason</label>
-            <select class="form-select" name="revocation_reason">
-              {% for reason in revocation_reasons %}
-              <option>{{ reason }}</option>
-              {% endfor %}
-            </select>
-          </div>
-          <div class="mb-3">
-            <label class="form-label fw-semibold small">Notes</label>
-            <textarea class="form-control" name="admin_notes" rows="2" placeholder="Optional notes…"></textarea>
-          </div>
-          <button type="button" class="btn btn-danger w-100"
-                  data-confirm-msg="Revoke certificate for {{ cert_req.common_name }}? This cannot be undone."
-                  data-confirm-type="danger">
-            <i class="bi bi-x-circle me-2"></i>Revoke Certificate
-          </button>
-        </form>
-      </div>
-    </div>
-    {% endif %}
-
-    {% if cert_req.status == 'revoked' %}
-    {% set is_expired = cert_req.expires_at and cert_req.expires_at <= now_naive %}
-    <div class="card border-0 shadow-sm mb-4 border-top border-4 border-danger">
-      <div class="card-header bg-transparent fw-semibold border-bottom py-3">
-        <i class="bi bi-trash3-fill text-danger me-2"></i>Delete Certificate
-      </div>
-      <div class="card-body">
-        {% if is_expired %}
-        <p class="text-muted small mb-3">
-          Permanently remove this revoked certificate record from CertLedger. This deletes it from the
-          database and removes its serial from the CRL. The certificate has already expired
-          ({{ cert_req.expires_at.strftime('%Y-%m-%d') }}), so dropping it from the CRL is safe.
-          This action cannot be undone.
-        </p>
-        <form method="post" action="/admin/certificate/{{ cert_req.id }}/delete">
-          <button type="button" class="btn btn-danger w-100"
-                  data-confirm-msg="Permanently delete the revoked certificate for {{ cert_req.common_name or 'this request' }}? This cannot be recovered."
-                  data-confirm-type="danger">
-            <i class="bi bi-trash3 me-2"></i>Delete Certificate
-          </button>
-        </form>
-        {% else %}
-        <p class="text-muted small mb-3">
-          This revoked certificate is still within its validity window and must remain on the CRL,
-          so it cannot be deleted yet. Removing it now would silently un-revoke it.
-        </p>
-        <button type="button" class="btn btn-danger w-100" disabled>
-          <i class="bi bi-lock-fill me-2"></i>Deletable after expiry
-        </button>
-        <div class="text-muted small mt-2 text-center">
-          Expires {{ cert_req.expires_at.strftime('%Y-%m-%d %H:%M UTC') if cert_req.expires_at else '—' }}
-        </div>
-        {% endif %}
-      </div>
-    </div>
-    {% endif %}
-
-    {% if cert_req.status == 'pending' %}
-    <div class="card border-0 shadow-sm mb-4">
-      <div class="card-header bg-transparent fw-semibold border-bottom py-3">
-        <i class="bi bi-trash3-fill text-danger me-2"></i>Delete Request
-      </div>
-      <div class="card-body">
-        <p class="text-muted small mb-3">
-          Discard this pending request entirely, without issuing or recording a rejection.
-          No certificate has been issued, so nothing is affected on the CRL. This cannot be undone.
-        </p>
-        <form method="post" action="/admin/certificate/{{ cert_req.id }}/delete">
-          <button type="button" class="btn btn-outline-danger w-100"
-                  data-confirm-msg="Permanently delete the pending request for {{ cert_req.common_name or 'this request' }}? This cannot be recovered."
-                  data-confirm-type="danger">
-            <i class="bi bi-trash3 me-2"></i>Delete Request
-          </button>
-        </form>
-      </div>
-    </div>
-    {% endif %}
-
-    {% if cert_req.status == 'rejected' %}
-    <div class="card border-0 shadow-sm mb-4 border-top border-4 border-danger">
-      <div class="card-header bg-transparent fw-semibold border-bottom py-3">
-        <i class="bi bi-trash3-fill text-danger me-2"></i>Delete Request
-      </div>
-      <div class="card-body">
-        <p class="text-muted small mb-3">
-          Permanently remove this rejected request from CertLedger. No certificate was ever issued,
-          so nothing is affected on the CRL. This action cannot be undone.
-        </p>
-        <form method="post" action="/admin/certificate/{{ cert_req.id }}/delete">
-          <button type="button" class="btn btn-danger w-100"
-                  data-confirm-msg="Permanently delete the rejected request for {{ cert_req.common_name or 'this request' }}? This cannot be recovered."
-                  data-confirm-type="danger">
-            <i class="bi bi-trash3 me-2"></i>Delete Request
-          </button>
-        </form>
-      </div>
-    </div>
-    {% endif %}
-
-    {% if history %}
-    <div class="card border-0 shadow-sm mb-4">
-      <div class="card-header bg-transparent fw-semibold border-bottom py-3">
-        <i class="bi bi-clock-history me-2" aria-hidden="true"></i>History
-      </div>
-      <div class="card-body">
+  {% if history %}
+  <div class="cl-detail-hist">
+    <div class="card border-0 shadow-sm">
+      <div class="card-header bg-transparent fw-semibold py-2"><i class="bi bi-clock-history me-2" aria-hidden="true"></i>History</div>
+      <div class="card-body py-3">
         <ol class="cl-history">
           {% for e in history %}
           <li>
@@ -352,35 +130,87 @@
         </ol>
       </div>
     </div>
-    {% endif %}
+  </div>
+  {% endif %}
 
-    <!-- Raw CSR -->
-    <div class="card border-0 shadow-sm">
-      <div class="card-header bg-transparent fw-semibold border-bottom py-3">
-        <i class="bi bi-code me-2"></i>Raw CSR
-      </div>
+  <div class="cl-detail-side">
+    {% if cert_req.status == 'pending' %}
+    <div class="card border-0 shadow-sm cl-detail-action cl-detail-action-warning">
       <div class="card-body">
-        <textarea class="form-control font-monospace small" rows="10" readonly
-                  onclick="this.select()">{{ cert_req.csr_pem }}</textarea>
-        <div class="mt-2">
-          <button class="btn btn-sm btn-outline-secondary"
-                  onclick="navigator.clipboard.writeText(document.querySelectorAll('textarea')[{{ '1' if cert_req.certificate_pem else '0' }}].value)">
-            <i class="bi bi-clipboard me-1"></i>Copy CSR
-          </button>
-        </div>
+        <form method="post" action="/admin/certificate/{{ cert_req.id }}/sign">
+          <label class="form-label small fw-semibold mb-1" for="signType">Issue as</label>
+          <select class="form-select form-select-sm" name="cert_type" id="signType">
+            {% for key, t in CERT_TYPES.items() %}
+            <option value="{{ key }}" title="{{ t.desc }}" {% if key == (cert_req.cert_type or 'both') %}selected{% endif %}>{{ t.label }}{{ ' (requested)' if key == (cert_req.cert_type or 'both') }}</option>
+            {% endfor %}
+          </select>
+          <div class="form-text mt-1 mb-2">Server types need a DNS name or IP address in the names.</div>
+          <label class="visually-hidden" for="signNotes">Admin notes</label>
+          <input type="text" class="form-control form-control-sm mb-2" name="admin_notes" id="signNotes" placeholder="Admin notes (optional)">
+          <button type="button" class="btn btn-success w-100 fw-semibold"
+                  data-confirm-msg="Sign and issue certificate for {{ cert_req.common_name }}?" data-confirm-type="warning">
+            <i class="bi bi-pen-fill me-2" aria-hidden="true"></i>Sign &amp; issue</button>
+        </form>
+        <hr class="my-3">
+        <form method="post" action="/admin/certificate/{{ cert_req.id }}/reject">
+          <label class="visually-hidden" for="rejectNotes">Rejection reason</label>
+          <div class="input-group input-group-sm">
+            <input type="text" class="form-control" name="admin_notes" id="rejectNotes" placeholder="Reason for rejecting (sent to the requester)">
+            <button type="button" class="btn btn-outline-danger"
+                    data-confirm-msg="Reject this certificate request? The requester will need to resubmit." data-confirm-type="danger">Reject</button>
+          </div>
+        </form>
       </div>
     </div>
-
-    {% if cert_req.admin_notes %}
-    <div class="card border-0 shadow-sm mt-4">
-      <div class="card-header bg-transparent fw-semibold border-bottom py-3">
-        <i class="bi bi-sticky me-2"></i>Admin Notes
-      </div>
+    {% elif cert_req.status == 'issued' %}
+    <div class="card border-0 shadow-sm cl-detail-action cl-detail-action-danger">
       <div class="card-body">
-        <p class="mb-0 text-muted small">{{ cert_req.admin_notes }}</p>
+        <form method="post" action="/admin/certificate/{{ cert_req.id }}/revoke">
+          <div class="fw-semibold mb-2">Revoke certificate</div>
+          <label class="visually-hidden" for="revokeReason">Reason</label>
+          <select class="form-select form-select-sm mb-2" name="revocation_reason" id="revokeReason">
+            {% for reason in revocation_reasons %}<option>{{ reason }}</option>{% endfor %}
+          </select>
+          <label class="visually-hidden" for="revokeNotes">Notes</label>
+          <input type="text" class="form-control form-control-sm mb-2" name="admin_notes" id="revokeNotes" placeholder="Notes (optional)">
+          <button type="button" class="btn btn-danger btn-sm w-100"
+                  data-confirm-msg="Revoke certificate for {{ cert_req.common_name }}? This cannot be undone." data-confirm-type="danger">
+            <i class="bi bi-x-circle me-1" aria-hidden="true"></i>Revoke</button>
+          <div class="form-text mt-2 mb-0">Adds it to the CRL straight away.</div>
+        </form>
+      </div>
+    </div>
+    {% endif %}
+
+    {% set expired = cert_req.expires_at and cert_req.expires_at <= now_naive %}
+    {% set what = {'pending': 'pending request', 'rejected': 'rejected request', 'revoked': 'revoked certificate'}.get(cert_req.status) %}
+    {% if what %}
+    <div class="card border-0 shadow-sm {{ 'mt-3' if cert_req.status == 'pending' }}">
+      <div class="card-body py-2 d-flex align-items-center justify-content-between gap-2">
+        {% if cert_req.status == 'revoked' and not expired %}
+        <span class="small text-muted"><i class="bi bi-lock me-1" aria-hidden="true"></i>Can be deleted after it expires
+          ({{ cert_req.expires_at.strftime('%Y-%m-%d') if cert_req.expires_at else 'unknown' }}); until then it must stay on the CRL.</span>
+        {% else %}
+        <span class="small text-muted">Delete this {{ what }} permanently.</span>
+        <form method="post" action="/admin/certificate/{{ cert_req.id }}/delete" class="flex-none">
+          <button type="button" class="btn btn-outline-danger btn-sm text-nowrap"
+                  data-confirm-msg="Permanently delete the {{ what }} for {{ cert_req.common_name or 'this request' }}? This cannot be recovered." data-confirm-type="danger">
+            <i class="bi bi-trash3 me-1" aria-hidden="true"></i>Delete</button>
+        </form>
+        {% endif %}
       </div>
     </div>
     {% endif %}
   </div>
 </div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  document.querySelectorAll('[data-copy]').forEach((btn) => btn.addEventListener('click', () => {
+    navigator.clipboard.writeText(document.querySelector(btn.dataset.copy).value)
+      .then(() => showCLToast('Copied.', 'success', 2000))
+      .catch(() => showCLToast('Copy failed: select the text and copy it manually.', 'warning'));
+  }));
+</script>
 {% endblock %}

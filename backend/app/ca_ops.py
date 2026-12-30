@@ -1,3 +1,4 @@
+import re
 import os
 import json
 import datetime
@@ -271,3 +272,19 @@ def generate_crl(revoked_entries: list, der: bool = False) -> bytes:
                .add_extension(x509.CRLNumber(int(now.timestamp())), critical=False))
     crl = builder.sign(ca_key, hashes.SHA256())
     return crl.public_bytes(serialization.Encoding.DER if der else serialization.Encoding.PEM)
+
+
+def certificate_file(cert_req, fmt: str = "crt") -> tuple[str, str]:
+    """The issued certificate as a download: (content, filename).
+
+    fmt "chain" appends the CA certificate (what servers send so clients can
+    build the chain). The common name comes from the CSR, so the filename is
+    limited to a safe character set to prevent header injection.
+    """
+    base = cert_req.common_name or cert_req.tracking_id
+    safe = re.sub(r"[^A-Za-z0-9._-]", "_", base).strip("._") or cert_req.tracking_id
+    if fmt == "chain":
+        with open(CA_CERT_PATH) as f:
+            return cert_req.certificate_pem.rstrip() + "\n" + f.read(), f"{safe}.fullchain.pem"
+    return cert_req.certificate_pem, f"{safe}.crt"
+
