@@ -1787,3 +1787,14 @@ body { background: #f8fafc; color: #1e293b; }
 /* CA Backup: collapsible restore steps */
 .cl-backup-restore summary { cursor: pointer; color: var(--bs-primary); width: max-content; }
 .cl-backup-restore summary:focus-visible { outline: 2px solid var(--bs-primary); outline-offset: 2px; border-radius: 2px; }
+
+/* Compact settings forms (Email notifications) */
+.cl-compact-form .form-label { font-size: .875rem; font-weight: 600; margin-bottom: .25rem; }
+.cl-compact-form .form-text { font-size: .8rem; margin-top: .2rem; }
+.cl-form-section { font-size: .72rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase;
+  color: var(--bs-secondary-color); margin: 1rem 0 .5rem; padding-top: .85rem; border-top: 1px solid var(--ent-border); }
+.cl-form-group-label { font-size: .875rem; font-weight: 600; margin-bottom: .35rem; }
+.cl-days-input { width: 6.5rem; }
+.cl-email-status { display: grid; grid-template-columns: auto 1fr; column-gap: .75rem; row-gap: .25rem; }
+.cl-email-status dt { font-weight: 400; color: var(--bs-secondary-color); }
+.cl-email-status dd { margin: 0; }
