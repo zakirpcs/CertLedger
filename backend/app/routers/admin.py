@@ -166,8 +166,6 @@ async def dashboard(
     recent = recent_query.limit(20 if search else 8).all()
     recent_total = recent_query.count() if search else None
 
-    ca_info = get_ca_info()
-
     me = request.state.user
     return templates.TemplateResponse("admin/dashboard.html", {
         "request": request,
@@ -179,8 +177,7 @@ async def dashboard(
         "recent": recent,
         "recent_total": recent_total,
         "search": search,
-        "ca_info": ca_info,
-        "now_dt": now,
+        "now_naive": now.replace(tzinfo=None),
     })
 
 

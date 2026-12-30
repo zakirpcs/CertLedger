@@ -7,177 +7,97 @@
 {% endblock %}
 
 {% block content %}
-{% if initial_password_admin %}
-<div class="alert alert-danger border-0 shadow-sm d-flex flex-wrap flex-md-nowrap align-items-center gap-3 cl-banner mb-4" role="alert">
-  <i class="bi bi-key fs-4" aria-hidden="true"></i>
-  <div class="flex-grow-1"><strong>The {{ initial_password_admin.username }} account still uses the initial password from the .env file.</strong>
-    Anyone who can read that file can sign in as an administrator.</div>
-  {% if initial_password_admin.id == request.state.user.id %}
-  <a href="/account/password" class="btn btn-danger btn-sm text-nowrap">Change password</a>
-  {% else %}
-  <a href="/admin/users?q={{ initial_password_admin.username }}" class="btn btn-outline-danger btn-sm text-nowrap">Reset it</a>
-  {% endif %}
-</div>
-{% endif %}
-{% if needs_2fa %}
-<div class="alert alert-info border-0 shadow-sm d-flex flex-wrap flex-md-nowrap align-items-center gap-3 cl-banner mb-4" role="status">
-  <i class="bi bi-phone-vibrate fs-4" aria-hidden="true"></i>
-  <div class="flex-grow-1"><strong>Turn on two-factor sign-in.</strong>
-    Your account can issue certificates that your machines trust: protect it with a code from your phone as well as your password.</div>
-  <a href="/account/2fa" class="btn btn-primary btn-sm text-nowrap">Set it up</a>
-</div>
-{% endif %}
-{% if not backup.last_backup_at %}
-<div class="alert alert-warning border-0 shadow-sm d-flex flex-wrap flex-md-nowrap align-items-center gap-3 cl-banner mb-4" role="alert">
-  <i class="bi bi-shield-exclamation fs-4"></i>
-  <div class="flex-grow-1"><strong>The CA has never been backed up.</strong>
-    If this server's disk is lost, every certificate must be reissued and the CA reinstalled on every machine.</div>
-  <a href="/admin/backup" class="btn btn-warning btn-sm text-nowrap">Back up now</a>
-</div>
-{% elif backup.changes_since %}
-<div class="alert alert-info border-0 shadow-sm d-flex flex-wrap flex-md-nowrap align-items-center gap-3 cl-banner mb-4" role="status">
-  <i class="bi bi-cloud-arrow-down fs-4"></i>
-  <div class="flex-grow-1">{{ backup.changes_since }} certificate{{ 's were' if backup.changes_since != 1 else ' was' }} issued or revoked
-    since the last CA backup ({{ backup.last_backup_at.strftime('%Y-%m-%d %H:%M UTC') }}).</div>
-  <a href="/admin/backup" class="btn btn-outline-primary btn-sm text-nowrap">New backup</a>
-</div>
-{% endif %}
-<!-- Stat Cards -->
-<div class="row g-3 mb-4">
-  <div class="col-6 col-lg-3">
-    <div class="stat-card stat-card-warning">
-      <div class="stat-card-icon"><i class="bi bi-hourglass-split"></i></div>
-      <div class="stat-card-value">{{ counts.pending }}</div>
-      <div class="stat-card-label">Pending</div>
-      {% if counts.pending > 0 %}
-      <a href="/admin/pending" class="stat-card-link">Review now</a>
-      {% endif %}
-    </div>
-  </div>
-  <div class="col-6 col-lg-3">
-    <div class="stat-card stat-card-success">
-      <div class="stat-card-icon"><i class="bi bi-check-circle-fill"></i></div>
-      <div class="stat-card-value">{{ counts.issued }}</div>
-      <div class="stat-card-label">Issued</div>
-    </div>
-  </div>
-  <div class="col-6 col-lg-3">
-    <div class="stat-card stat-card-danger">
-      <div class="stat-card-icon"><i class="bi bi-x-circle-fill"></i></div>
-      <div class="stat-card-value">{{ counts.revoked }}</div>
-      <div class="stat-card-label">Revoked</div>
-    </div>
-  </div>
-  <div class="col-6 col-lg-3">
-    <div class="stat-card stat-card-secondary">
-      <div class="stat-card-icon"><i class="bi bi-slash-circle"></i></div>
-      <div class="stat-card-value">{{ counts.rejected }}</div>
-      <div class="stat-card-label">Rejected</div>
-    </div>
-  </div>
-</div>
-
-<div class="row g-4">
-  <!-- Expiring Soon -->
-  <div class="col-12">
-    <div class="card border-0 shadow-sm h-100">
-      <div class="card-header bg-transparent fw-semibold border-bottom py-3 d-flex justify-content-between">
-        <span><i class="bi bi-clock-history text-warning me-2"></i>Expiring Within 30 Days</span>
-        <a href="/admin/certificates?status=issued" class="btn btn-sm btn-outline-secondary">View All</a>
-      </div>
-      <div class="card-body p-0">
-        {% if expiring_soon %}
-        <div class="table-responsive">
-          <table class="table table-hover mb-0 align-middle cl-stack">
-            <thead class="table-light">
-              <tr>
-                <th>Common Name</th>
-                <th>Requester</th>
-                <th>Expires</th>
-                <th></th>
-              </tr>
-            </thead>
-            <tbody>
-              {% for r in expiring_soon %}
-              <tr>
-                <td><code class="small">{{ r.common_name }}</code></td>
-                <td>{{ r.requester_name }}</td>
-                <td class="text-warning fw-semibold">{{ r.expires_at.strftime('%Y-%m-%d') if r.expires_at else '—' }}</td>
-                <td><a href="/admin/certificate/{{ r.id }}" class="btn btn-sm btn-outline-secondary">View</a></td>
-              </tr>
-              {% endfor %}
-            </tbody>
-          </table>
-        </div>
+{% set attention = initial_password_admin or needs_2fa or not backup.last_backup_at or backup.changes_since %}
+{% if attention %}
+<div class="card border-0 shadow-sm mb-3 cl-attention">
+  <div class="card-body p-0">
+    <h2 class="visually-hidden">Needs attention</h2>
+    <ul class="list-unstyled mb-0">
+      {% if initial_password_admin %}
+      <li class="cl-attention-item cl-attention-danger" role="alert">
+        <i class="bi bi-key-fill" aria-hidden="true"></i>
+        <span><strong>The {{ initial_password_admin.username }} account still uses the initial password</strong> from the .env file.</span>
+        {% if initial_password_admin.id == request.state.user.id %}
+        <a href="/account/password" class="btn btn-danger btn-sm">Change password</a>
         {% else %}
-        <div class="p-4 text-center text-muted">
-          <i class="bi bi-check-circle text-success fs-3 mb-2 d-block"></i>
-          No certificates expiring in the next 30 days.
-        </div>
+        <a href="/admin/users?q={{ initial_password_admin.username }}" class="btn btn-outline-danger btn-sm">Reset it</a>
         {% endif %}
-      </div>
-    </div>
+      </li>
+      {% endif %}
+      {% if needs_2fa %}
+      <li class="cl-attention-item cl-attention-info">
+        <i class="bi bi-phone-vibrate" aria-hidden="true"></i>
+        <span><strong>Turn on two-factor sign-in</strong> for your account.</span>
+        <a href="/account/2fa" class="btn btn-primary btn-sm">Set it up</a>
+      </li>
+      {% endif %}
+      {% if not backup.last_backup_at %}
+      <li class="cl-attention-item cl-attention-warning" role="alert">
+        <i class="bi bi-shield-exclamation" aria-hidden="true"></i>
+        <span><strong>The CA has never been backed up.</strong> Losing this server would mean reissuing every certificate.</span>
+        <a href="/admin/backup" class="btn btn-warning btn-sm">Back up now</a>
+      </li>
+      {% elif backup.changes_since %}
+      <li class="cl-attention-item cl-attention-info">
+        <i class="bi bi-cloud-arrow-down" aria-hidden="true"></i>
+        <span>{{ backup.changes_since }} certificate{{ 's were' if backup.changes_since != 1 else ' was' }} issued or revoked since the last backup
+          ({{ backup.last_backup_at.strftime('%Y-%m-%d') }}).</span>
+        <a href="/admin/backup" class="btn btn-outline-primary btn-sm">New backup</a>
+      </li>
+      {% endif %}
+    </ul>
   </div>
+</div>
+{% endif %}
 
-  <!-- Recent Activity -->
-  <div class="col-12">
+<div class="row g-2 g-md-3 mb-3">
+  {% for key, label, icon, href in [('pending', 'Pending', 'bi-hourglass-split', '/admin/pending'),
+                                     ('issued', 'Issued', 'bi-check-circle-fill', '/admin/certificates?status=issued'),
+                                     ('revoked', 'Revoked', 'bi-x-circle-fill', '/admin/certificates?status=revoked'),
+                                     ('rejected', 'Rejected', 'bi-slash-circle', '/admin/certificates?status=rejected')] %}
+  <div class="col-6 col-md-3">
+    <a href="{{ href }}" class="cl-stat cl-stat-{{ key }}{% if key == 'pending' and counts.pending %} cl-stat-hot{% endif %}">
+      <i class="bi {{ icon }}" aria-hidden="true"></i>
+      <span class="cl-stat-value">{{ counts[key] }}</span>
+      <span class="cl-stat-label">{{ label }}</span>{% if key == 'pending' and counts.pending %}<span class="visually-hidden">, waiting for review</span>{% endif %}
+    </a>
+  </div>
+  {% endfor %}
+</div>
+
+{% set badge_map = {'pending': 'warning', 'issued': 'success', 'revoked': 'danger', 'rejected': 'secondary'} %}
+<div class="row g-3 align-items-start">
+  <div class="col-xl-8">
     <div class="card border-0 shadow-sm">
-      <div class="card-header bg-transparent border-bottom py-3">
-        <div class="d-flex justify-content-between align-items-center gap-3 flex-wrap">
-          <div class="d-flex align-items-center gap-3 flex-grow-1">
-            <span class="fw-semibold text-nowrap" id="dashActivityMeta">
-              {% if search %}
-              <i class="bi bi-search text-primary me-2"></i>Search Results
-              {% if recent_total is not none %}
-              <span class="text-muted fs-6 fw-normal ms-1">{{ recent_total }} found</span>
-              {% endif %}
-              {% else %}
-              <i class="bi bi-activity text-primary me-2"></i>Recent Activity
-              {% endif %}
-            </span>
-            <form method="get" id="dashSearchForm" class="flex-grow-1" style="max-width: 480px;" autocomplete="off">
-              <div class="cl-search-input">
-                <i class="bi bi-search"></i>
-                <input type="text" class="form-control form-control-sm" name="search"
-                       value="{{ search }}" autocomplete="off"
-                       placeholder="Type 3+ characters to search…">
-              </div>
-            </form>
+      <div class="card-header bg-transparent d-flex flex-wrap align-items-center gap-2 py-2">
+        <span class="fw-semibold text-nowrap me-1" id="dashActivityMeta">
+          {% if search %}Search results{% if recent_total is not none %} <span class="text-muted fw-normal small">{{ recent_total }} found</span>{% endif %}
+          {% else %}Recent requests{% endif %}
+        </span>
+        <form method="get" id="dashSearchForm" class="flex-grow-1 cl-dash-search" autocomplete="off" role="search">
+          <label class="visually-hidden" for="dashSearch">Search certificates</label>
+          <div class="cl-search-input">
+            <i class="bi bi-search" aria-hidden="true"></i>
+            <input type="text" class="form-control form-control-sm" id="dashSearch" name="search" value="{{ search }}" autocomplete="off" placeholder="Search (3+ characters)…">
           </div>
-          <a href="/admin/certificates{% if search %}?search={{ search }}{% endif %}" id="dashAllBtn" class="btn btn-sm btn-outline-secondary text-nowrap">
-            {% if search %}View All Matches{% else %}All Certificates{% endif %}
-          </a>
-        </div>
+        </form>
+        <a href="/admin/certificates{% if search %}?search={{ search }}{% endif %}" id="dashAllBtn" class="small text-nowrap ms-auto">
+          {% if search %}All matches →{% else %}All certificates →{% endif %}</a>
       </div>
-      <div class="card-body p-0" id="dashResults">
+      <div id="dashResults">
         {% if recent %}
         <div class="table-responsive">
-          <table class="table table-hover mb-0 align-middle cl-stack">
+          <table class="table table-sm table-hover mb-0 align-middle cl-dash-table">
             <thead class="table-light">
-              <tr>
-                <th>Common Name</th>
-                <th>Requester</th>
-                <th>Status</th>
-                <th>Submitted</th>
-                <th></th>
-              </tr>
+              <tr><th>Certificate</th><th>Requester</th><th>Status</th><th class="text-end">Submitted</th></tr>
             </thead>
             <tbody>
               {% for r in recent %}
-              {% set badge_map = {'pending': 'warning', 'issued': 'success', 'revoked': 'danger', 'rejected': 'secondary'} %}
               <tr>
-                <td><strong class="small">{{ r.common_name or '—' }}</strong></td>
-                <td>
-                  <div class="small">{{ r.requester_name }}</div>
-                  <div class="text-muted smaller">{{ r.requester_email }}</div>
-                </td>
-                <td>
-                  <span class="badge bg-{{ badge_map.get(r.status, 'secondary') }}">
-                    {{ r.status | upper }}
-                  </span>
-                </td>
-                <td class="text-muted small">{{ r.submitted_at.strftime('%Y-%m-%d %H:%M') if r.submitted_at else '—' }}</td>
-                <td><a href="/admin/certificate/{{ r.id }}" class="btn btn-sm btn-outline-secondary">View</a></td>
+                <td class="cl-dash-name"><a href="/admin/certificate/{{ r.id }}">{{ r.common_name or '—' }}</a></td>
+                <td class="cl-dash-who">{{ r.requester_name }}</td>
+                <td><span class="badge cl-dash-status bg-{{ badge_map.get(r.status, 'secondary') }}-subtle text-{{ badge_map.get(r.status, 'secondary') }}-emphasis">{{ r.status | capitalize }}</span></td>
+                <td class="cl-dash-when text-end">{{ r.submitted_at.strftime('%Y-%m-%d %H:%M') if r.submitted_at else '—' }}</td>
               </tr>
               {% endfor %}
             </tbody>
@@ -185,17 +105,38 @@
         </div>
         {% if search and recent_total and recent_total > recent | length %}
         <div class="px-3 py-2 border-top text-muted small">
-          Showing top {{ recent | length }} of {{ recent_total }} —
-          <a href="/admin/certificates?search={{ search }}">view all on Certificates page</a>
+          Showing {{ recent | length }} of {{ recent_total }}: <a href="/admin/certificates?search={{ search }}">see them all</a>
         </div>
         {% endif %}
         {% else %}
-        <div class="p-4 text-center text-muted">
-          <i class="bi bi-inbox fs-3 mb-2 d-block"></i>
+        <p class="text-muted small text-center py-4 mb-0">
           {% if search %}No certificates match "{{ search }}".{% else %}No certificate requests yet.{% endif %}
-        </div>
+        </p>
         {% endif %}
       </div>
+    </div>
+  </div>
+
+  <div class="col-xl-4 order-first order-xl-last">
+    <div class="card border-0 shadow-sm">
+      <div class="card-header bg-transparent d-flex align-items-center justify-content-between py-2">
+        <span class="fw-semibold"><i class="bi bi-clock-history text-warning me-2" aria-hidden="true"></i>Expiring in 30 days</span>
+        {% if expiring_soon %}<a href="/admin/certificates?status=issued" class="small">All issued →</a>{% endif %}
+      </div>
+      {% if expiring_soon %}
+      <ul class="list-group list-group-flush cl-expiring">
+        {% for r in expiring_soon %}
+        {% set left = (r.expires_at - now_naive).days %}
+        <li class="list-group-item d-flex align-items-center justify-content-between gap-2">
+          <a href="/admin/certificate/{{ r.id }}" class="text-truncate">{{ r.common_name }}</a>
+          <span class="text-nowrap small {{ 'text-danger fw-semibold' if left < 7 else 'text-warning-emphasis' }}" title="Expires {{ r.expires_at.strftime('%Y-%m-%d') }}">
+            {{ 'today' if left < 1 else (left ~ ' day' ~ ('s' if left != 1 else '')) }}</span>
+        </li>
+        {% endfor %}
+      </ul>
+      {% else %}
+      <p class="text-muted small mb-0 px-3 py-3"><i class="bi bi-check-circle text-success me-2" aria-hidden="true"></i>Nothing expires in the next 30 days.</p>
+      {% endif %}
     </div>
   </div>
 </div>
