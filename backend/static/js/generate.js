@@ -193,4 +193,22 @@
       resetBtn();
     }
   });
+
+  // Renewal (/generate?renew=<tracking id>): start from the current certificate's values.
+  const renewEl = document.getElementById('renewData');
+  if (renewEl) {
+    const r = JSON.parse(renewEl.textContent);
+    const typeEl = document.querySelector(`input[name="certType"][value="${r.cert_type}"]`);
+    if (typeEl) { typeEl.checked = true; typeEl.dispatchEvent(new Event('change', { bubbles: true })); }
+    document.getElementById('cn').value = r.cn;
+    r.sans.forEach(addSan);
+    const fields = { org: r.org, ou: r.ou, country: r.country, state: r.state, city: r.city, email: r.email };
+    let hasOrg = false;
+    Object.entries(fields).forEach(([id, v]) => { if (v) { document.getElementById(id).value = v; hasOrg = true; } });
+    if (hasOrg) document.getElementById('orgDetails').classList.add('show');
+    const validity = document.querySelector('#submitToCA select[name="validity_days"]');
+    if (validity) validity.value = String(r.validity);
+    const purpose = document.querySelector('#submitToCA textarea[name="purpose"]');
+    if (purpose && !purpose.value) purpose.value = r.purpose;
+  }
 })();

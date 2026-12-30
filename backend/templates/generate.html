@@ -25,6 +25,14 @@
     <div class="gen-form-panel">
 
       <!-- Domain & SANs -->
+      {% if renew %}
+<div class="alert alert-info border-0 shadow-sm d-flex gap-3 align-items-start cl-renew-banner" role="status">
+  <i class="bi bi-arrow-repeat fs-4" aria-hidden="true"></i>
+  <div><strong>Renewing {{ renew.cn }}</strong> (serial {{ renew.serial }}, expires {{ renew.expires }}).
+    The names, type and details are filled in from the current certificate. A new private key is made in your browser: install the new certificate <em>with the new key</em>, then the old one can be left to expire or revoked.</div>
+</div>
+<script type="application/json" id="renewData">{{ renew | tojson }}</script>
+{% endif %}
       <div class="gen-card">
         <div class="gen-card-label">Certificate Identity</div>
 
@@ -232,6 +240,7 @@
         <form id="submitToCA" class="gen-submit-form">
           <input type="hidden" id="submitCsrHidden">
           <input type="hidden" name="cert_type" id="submitCertType" value="server">
+          <input type="hidden" name="renews" value="{{ renew.tracking_id if renew else '' }}">
           <div class="row g-3">
             <div class="col-sm-6">
               <span class="gen-label">Requested by</span>

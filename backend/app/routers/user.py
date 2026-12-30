@@ -15,12 +15,12 @@ from ..ca_ops import CRL_URL as CRL_URL_PUBLIC
 from ..auth import (USER_COOKIE, LEGACY_ADMIN_COOKIE, SESSION_MAX_AGE, create_user_token, verify_password,
                     hash_password, password_problem, DUMMY_PASSWORD_HASH, MFA_COOKIE, MFA_MAX_AGE,
                     create_mfa_token, load_mfa_token, token_matches)
-from .. import audit, mfa
+from .. import audit, csrf, mfa, renewal
 from ..portal import (current_user, require_user, safe_next, login_redirect, home_for, set_admin_menu,
                       login_blocked, record_failure, clear_failures)
 from ..audit import client_ip as _client_ip
 
-router = APIRouter()
+router = APIRouter(dependencies=[Depends(csrf.verify)])
 templates = Jinja2Templates(directory="templates")
 
 
@@ -353,9 +353,11 @@ async def home(request: Request, db: Session = Depends(get_db)):
 
 
 @router.get("/generate", response_class=HTMLResponse)
-async def generate_page(request: Request, db: Session = Depends(get_db)):
+async def generate_page(request: Request, renew: str = "", db: Session = Depends(get_db)):
     user = require_user(request, db)
-    return templates.TemplateResponse("generate.html", {"request": request, "user": user})
+    cert = _own_request(db, user, renew) if renew else None
+    return templates.TemplateResponse("generate.html", {
+        "request": request, "user": user, "renew": renewal.prefill(cert) if renewal.can_renew(cert) else None})
 
 
 @router.get("/submit", response_class=HTMLResponse)
@@ -374,6 +376,7 @@ async def submit_csr(
     csr_file: UploadFile = File(...),
     validity_days: int = Form(365),
     cert_type: str = Form(DEFAULT_CERT_TYPE),
+    renews: str = Form(""),
     db: Session = Depends(get_db),
 ):
     # Detect whether the caller wants JSON (fetch from generate page)
@@ -436,8 +439,10 @@ async def submit_csr(
     )
     db.add(cert_req)
     db.commit()
+    renewed = _own_request(db, user, renews) if renews else None
     audit.record(db, "certificate.requested",
-                 f"Requested a {cert_type} certificate for {csr_info['common_name']} ({validity_days} days)",
+                 f"Requested a {cert_type} certificate for {csr_info['common_name']} ({validity_days} days)"
+                 + (f", renewing serial {renewed.serial_number}" if renewed and renewed.serial_number else ""),
                  request=request, actor=user, target=csr_info["common_name"], target_url=f"/admin/certificate/{cert_req.id}")
 
     if wants_json:
@@ -470,6 +475,7 @@ async def status_page(request: Request, id: str = "", status: str = "", db: Sess
     my_requests = [] if cert_req else query.order_by(CertificateRequest.submitted_at.desc()).all()
     return templates.TemplateResponse("status.html", {
         "request": request,
+        "now_naive": datetime.datetime.utcnow(),
         "cert_req": cert_req,
         "subject": json.loads(cert_req.subject_json or "{}") if cert_req else {},
         "sans": json.loads(cert_req.sans_json or "[]") if cert_req else [],

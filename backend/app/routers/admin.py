@@ -1,4 +1,6 @@
 import re
+import io
+import csv
 import json
 import uuid
 import datetime
@@ -12,14 +14,14 @@ from sqlalchemy import func
 from ..database import get_db
 from ..models import CertificateRequest, CertStatus, User, AuditEvent
 from .. import backup as ca_backup
-from .. import audit
+from .. import audit, csrf, renewal
 from ..ca_ops import (ca_exists, init_ca, sign_csr, get_ca_info, generate_crl, parse_csr,
                       check_cert_type, CA_CERT_PATH, CERT_TYPES, DEFAULT_CERT_TYPE)
 from ..auth import (USER_COOKIE, ADMIN_PASSWORD, hash_password, verify_password, password_problem, username_problem,
                     generate_password)
 from ..portal import require_admin
 
-router = APIRouter(prefix="/admin")
+router = APIRouter(prefix="/admin", dependencies=[Depends(csrf.verify)])
 templates = Jinja2Templates(directory="templates")
 
 REVOCATION_REASONS = [
@@ -240,6 +242,53 @@ def _page_range(page: int, total_pages: int) -> list:
     return pages
 
 
+def _certificates_query(db: Session, status: str, search: str):
+    query = db.query(CertificateRequest)
+    if status in {s.value for s in CertStatus}:
+        query = query.filter(CertificateRequest.status == status)
+    if search:
+        like = f"%{search}%"
+        query = query.filter(
+            (CertificateRequest.common_name.ilike(like)) |
+            (CertificateRequest.requester_name.ilike(like)) |
+            (CertificateRequest.requester_email.ilike(like))
+        )
+    return query.order_by(CertificateRequest.submitted_at.desc())
+
+
+def _csv_cell(value) -> str:
+    if value is None:
+        return ""
+    if isinstance(value, datetime.datetime):
+        return value.strftime("%Y-%m-%d %H:%M:%S")
+    text = str(getattr(value, "value", value))
+    # Spreadsheets run cells that start with these as formulas (CSV injection).
+    return "'" + text if text[:1] in ("=", "+", "-", "@", "\t", "\r") else text
+
+
+def _csv_response(name: str, header: list[str], rows) -> Response:
+    buf = io.StringIO()
+    writer = csv.writer(buf)
+    writer.writerow(header)
+    for row in rows:
+        writer.writerow([_csv_cell(v) for v in row])
+    stamp = datetime.datetime.now(datetime.timezone.utc).strftime("%Y%m%d-%H%M")
+    return Response("\ufeff" + buf.getvalue(), media_type="text/csv; charset=utf-8",      # BOM: Excel reads UTF-8
+                    headers={"Content-Disposition": f'attachment; filename="certledger-{name}-{stamp}.csv"',
+                             "Cache-Control": "no-store"})
+
+
+@router.get("/certificates.csv")
+async def certificates_csv(status: str = "", search: str = "", db: Session = Depends(get_db), _=Depends(require_admin)):
+    certs = _certificates_query(db, status, search).all()
+    return _csv_response("certificates", [
+        "ID", "Common name", "Type", "Status", "Serial", "Subject alternative names", "Requester", "Requester email",
+        "Department", "Submitted (UTC)", "Issued (UTC)", "Expires (UTC)", "Revoked (UTC)", "Revocation reason", "Tracking ID",
+    ], ([c.id, c.common_name, c.cert_type, c.status, c.serial_number, " ".join(json.loads(c.sans_json or "[]")),
+         c.requester_name, c.requester_email, c.requester_department, c.submitted_at, c.issued_at, c.expires_at,
+         c.revoked_at, c.revocation_reason, c.tracking_id] for c in certs))
+
+
 @router.get("/certificates", response_class=HTMLResponse)
 async def certificates_list(
     request: Request,
@@ -249,18 +298,7 @@ async def certificates_list(
     db: Session = Depends(get_db),
     _=Depends(require_admin),
 ):
-    query = db.query(CertificateRequest)
-    if status:
-        query = query.filter(CertificateRequest.status == status)
-    if search:
-        like = f"%{search}%"
-        query = query.filter(
-            (CertificateRequest.common_name.ilike(like)) |
-            (CertificateRequest.requester_name.ilike(like)) |
-            (CertificateRequest.requester_email.ilike(like))
-        )
-    query = query.order_by(CertificateRequest.submitted_at.desc())
-
+    query = _certificates_query(db, status, search)
     total = query.count()
     total_pages = max(1, (total + _PER_PAGE - 1) // _PER_PAGE)
     page = max(1, min(page, total_pages))
@@ -498,11 +536,21 @@ async def download_crl(db: Session = Depends(get_db), _=Depends(require_admin)):
 # --- Issue directly (admin generates the key in the browser; signed at once) ---
 
 @router.get("/issue", response_class=HTMLResponse)
-async def issue_page(request: Request, db: Session = Depends(get_db), _=Depends(require_admin)):
+async def issue_page(request: Request, renew: int = 0, db: Session = Depends(get_db), _=Depends(require_admin)):
     if not ca_exists():
         return RedirectResponse("/admin/setup", status_code=302)
     users = db.query(User).filter(User.is_active.is_(True)).order_by(User.name).all()
-    return templates.TemplateResponse("admin/issue.html", {"request": request, "users": users})
+    cert = db.get(CertificateRequest, renew) if renew else None
+    return templates.TemplateResponse("admin/issue.html", {
+        "request": request, "users": users, "renew": renewal.prefill(cert) if renewal.can_renew(cert) else None})
+
+
+def _renewing(db: Session, renews) -> str:
+    try:
+        old = db.get(CertificateRequest, int(renews)) if renews else None
+    except (TypeError, ValueError):
+        old = None
+    return f", renewing serial {old.serial_number}" if old and old.serial_number else ""
 
 
 def _same_origin(request: Request) -> bool:
@@ -580,7 +628,7 @@ async def issue_certificate(request: Request, db: Session = Depends(get_db), _=D
     db.commit()
     audit.record(db, "certificate.issued",
                  f"Issued a {cert_type} certificate for {csr_info['common_name']} directly"
-                 + (f" to {name}" if name else "") + f", serial {serial}",
+                 + (f" to {name}" if name else "") + f", serial {serial}" + _renewing(db, body.get("renews")),
                  request=request, target=csr_info["common_name"], target_url=f"/admin/certificate/{cert_req.id}")
     with open(CA_CERT_PATH) as f:
         ca_pem = f.read()
@@ -835,9 +883,7 @@ async def reset_user_2fa(user_id: int, request: Request, db: Session = Depends(g
 _ACTIVITY_PER_PAGE = 50
 
 
-@router.get("/activity", response_class=HTMLResponse)
-async def activity_log(request: Request, category: str = "", q: str = "", page: int = 1,
-                       db: Session = Depends(get_db), _=Depends(require_admin)):
+def _activity_query(db: Session, category: str, q: str):
     query = db.query(AuditEvent)
     if category in audit.CATEGORIES:
         query = query.filter(AuditEvent.action.in_([a for a, (c, _l) in audit.ACTIONS.items() if c == category]))
@@ -848,11 +894,25 @@ async def activity_log(request: Request, category: str = "", q: str = "", page: 
         like = f"%{q}%"
         query = query.filter(AuditEvent.actor.ilike(like) | AuditEvent.target.ilike(like)
                              | AuditEvent.summary.ilike(like) | AuditEvent.ip.ilike(like))
+    return query.order_by(AuditEvent.at.desc(), AuditEvent.id.desc()), category, q
+
+
+@router.get("/activity.csv")
+async def activity_csv(category: str = "", q: str = "", db: Session = Depends(get_db), _=Depends(require_admin)):
+    query, _c, _q = _activity_query(db, category, q)
+    return _csv_response("activity", ["When (UTC)", "Who", "Event", "Details", "Target", "IP address", "Action code"],
+                         ([e.at, e.actor, audit.ACTIONS.get(e.action, ("", e.action))[1], e.summary, e.target, e.ip, e.action]
+                          for e in query.yield_per(500)))
+
+
+@router.get("/activity", response_class=HTMLResponse)
+async def activity_log(request: Request, category: str = "", q: str = "", page: int = 1,
+                       db: Session = Depends(get_db), _=Depends(require_admin)):
+    query, category, q = _activity_query(db, category, q)
     total = query.count()
     total_pages = max(1, -(-total // _ACTIVITY_PER_PAGE))
     page = min(max(page, 1), total_pages)
-    events = (query.order_by(AuditEvent.at.desc(), AuditEvent.id.desc())
-              .offset((page - 1) * _ACTIVITY_PER_PAGE).limit(_ACTIVITY_PER_PAGE).all())
+    events = query.offset((page - 1) * _ACTIVITY_PER_PAGE).limit(_ACTIVITY_PER_PAGE).all()
     return templates.TemplateResponse("admin/activity.html", {
         "request": request, "events": events, "actions": audit.ACTIONS, "categories": audit.CATEGORIES,
         "category": category, "q": q, "page": page, "total": total, "total_pages": total_pages,

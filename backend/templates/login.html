@@ -51,6 +51,7 @@
       {% endif %}
 
       <form method="post" action="/login/verify" id="codeForm" novalidate>
+        <input type="hidden" name="csrf_token" value="{{ csrf_token(request) }}">
         <div class="cl-field">
           <label for="code" class="cl-label" id="codeLabel">Authentication code</label>
           <div class="cl-input-wrap">
@@ -87,6 +88,7 @@
       {% endif %}
 
       <form method="post" action="/login" id="loginForm" novalidate>
+        <input type="hidden" name="csrf_token" value="{{ csrf_token(request) }}">
         {% if next %}<input type="hidden" name="next" value="{{ next }}">{% endif %}
 
         <div class="cl-field">

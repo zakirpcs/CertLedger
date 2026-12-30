@@ -150,6 +150,8 @@
         <div class="cl-detail-label mb-1">Certificate PEM</div>
         <textarea class="form-control font-monospace small" rows="6" readonly
                   onclick="this.select()">{{ cert_req.certificate_pem }}</textarea>
+        <a href="/admin/issue?renew={{ cert_req.id }}" class="btn btn-outline-primary btn-sm mt-3">
+          <i class="bi bi-arrow-repeat me-1" aria-hidden="true"></i>Renew: issue a replacement</a>
       </div>
     </div>
     {% endif %}

@@ -1,0 +1,42 @@
+# Throwaway CertLedger for the integration tests (see tests/README.md).
+# Listens on 127.0.0.1 only. The network subnet is fixed so Docker never picks
+# one that clashes with a LAN; override with CL_TEST_SUBNET if needed.
+name: certledger-test
+services:
+  frontend:
+    image: certledger-frontend:test
+    ports: ["127.0.0.1:18088:80", "127.0.0.1:18443:443"]
+    volumes: [nginx-ssl:/etc/nginx/ssl]
+    depends_on:
+      certificate: {condition: service_completed_successfully}
+      backend: {condition: service_healthy}
+  backend:
+    image: certledger-backend:${BACKEND_TAG:-test-new}
+    volumes: [ca-data:/ca-data]
+    environment:
+      - ADMIN_PASSWORD=TestAdmin-Pass-1234
+      - SECRET_KEY=test-secret-key-0123456789abcdef0123456789abcdef
+      - CA_DATA_DIR=/ca-data
+      - CRL_URL=http://127.0.0.1:18088/crl.der
+      - DATABASE_URL=postgresql://certledger:certledger@database:5432/certledger
+    depends_on: {database: {condition: service_healthy}}
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/')"]
+      interval: 3s
+      retries: 20
+  database:
+    image: postgres:16-alpine
+    environment: [POSTGRES_DB=certledger, POSTGRES_USER=certledger, POSTGRES_PASSWORD=certledger]
+    volumes: [db-data:/var/lib/postgresql/data, ../database/init.sql:/docker-entrypoint-initdb.d/init.sql:ro]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U certledger -d certledger -h 127.0.0.1"]
+      interval: 3s
+      retries: 30
+      start_period: 5s
+  certificate:
+    image: certledger-certificate:test
+    volumes: [nginx-ssl:/certs]
+networks:
+  default:
+    ipam: {config: [{subnet: "${CL_TEST_SUBNET:-172.31.250.0/24}"}]}
+volumes: {ca-data: {}, db-data: {}, nginx-ssl: {}}

@@ -47,6 +47,7 @@
             <li><a href="#admin">Administering CertLedger</a></li>
             <li><a href="#review">Reviewing requests</a></li>
             <li><a href="#issue">Issuing directly</a></li>
+            <li><a href="#renew-admin">Renewing for someone</a></li>
             <li><a href="#revoke">Revoking</a></li>
             <li><a href="#users">Managing users</a></li>
             <li><a href="#backup">Backing up the CA</a></li>
@@ -175,8 +176,10 @@
         <section id="renew" class="cl-guide-section">
           <h2><span class="cl-guide-num">6</span>Renewal and revocation</h2>
           <ul class="cl-guide-list">
-            <li><strong>Before it expires</strong>, make a new request (ideally with a new key) and replace the old certificate.
-              The expiry date is shown in My certificates.</li>
+            <li><strong>Before it expires</strong>, press <strong>Renew</strong> (<i class="bi bi-arrow-repeat" aria-hidden="true"></i>)
+              next to it in <a href="/status">My certificates</a>; it turns yellow in the last 30 days. A new request opens with the
+              same names, type and details; generate the new key, submit, and once it's issued install the new certificate
+              <em>with its new key</em>. The old one can simply expire.</li>
             <li><strong>If a private key is lost, stolen or copied somewhere it shouldn't be</strong>, tell an administrator
               immediately so they can revoke the certificate, then request a new one.</li>
             <li>A certificate you no longer need can also be revoked: ask an administrator.</li>
@@ -252,6 +255,13 @@
           </ul>
         </section>
 
+        <section id="renew-admin" class="cl-guide-section">
+          <h2><span class="cl-guide-num"><i class="bi bi-arrow-repeat"></i></span>Renewing for someone</h2>
+          <p class="mb-0">On an issued certificate's page, <strong>Renew: issue a replacement</strong> opens Issue Certificate with the
+            same names, type, owner and validity. A new key is generated; hand over the new files, and revoke the old certificate
+            if it must stop working before it expires.</p>
+        </section>
+
         <section id="revoke" class="cl-guide-section">
           <h2><span class="cl-guide-num"><i class="bi bi-x-octagon"></i></span>Revoking</h2>
           <p>Open the certificate under <a href="/admin/certificates">Certificates → All certificates</a> and use <strong>Revoke
@@ -296,7 +306,8 @@
           <p><a href="/admin/activity">Authority → Activity log</a> records who did what, when and from which IP address:
             sign-ins and failed attempts, requests, signing, rejecting, revoking and deleting certificates, account changes,
             two-factor changes, and CA backups and restores. Each certificate's page also shows its own history.</p>
-          <p class="mb-0">Entries can't be edited or deleted from CertLedger, and they are included in CA backups.</p>
+          <p class="mb-0">Entries can't be edited or deleted from CertLedger, and they are included in CA backups.
+            <strong>Export CSV</strong> downloads what the filters show; All Certificates has the same button.</p>
         </section>
 
         <section id="lockout" class="cl-guide-section">

@@ -39,6 +39,8 @@
       </div>
       <div class="d-flex gap-2">
         <button type="submit" class="btn btn-sm btn-primary"><i class="bi bi-search me-1" aria-hidden="true"></i>Search</button>
+        <button type="submit" class="btn btn-sm btn-outline-secondary" formaction="/admin/activity.csv" title="Download what's shown as a CSV file">
+          <i class="bi bi-filetype-csv me-1" aria-hidden="true"></i>Export CSV</button>
         {% if q or category %}<a href="/admin/activity" class="btn btn-sm btn-outline-secondary"><i class="bi bi-x-lg me-1" aria-hidden="true"></i>Clear</a>{% endif %}
       </div>
     </form>

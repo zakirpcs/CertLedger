@@ -36,10 +36,12 @@
                  placeholder="Type 3+ characters to search…">
         </div>
       </div>
-      <div>
+      <div class="d-flex gap-2">
         <a href="/admin/certificates" class="btn btn-sm btn-outline-secondary">
           <i class="bi bi-x-lg me-1"></i>Clear
         </a>
+        <button type="submit" class="btn btn-sm btn-outline-secondary" formaction="/admin/certificates.csv" title="Download the filtered list as a CSV file">
+          <i class="bi bi-filetype-csv me-1" aria-hidden="true"></i>Export CSV</button>
       </div>
     </form>
   </div>

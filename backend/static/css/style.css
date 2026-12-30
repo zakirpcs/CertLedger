@@ -925,32 +925,6 @@ body { background: #f8fafc; color: #1e293b; }
 }
 .stat-card-link:hover { color: var(--ent-accent-hover); }
 
-/* ---- Admin Login ---- */
-.admin-login-body {
-  background:
-    radial-gradient(1100px 600px at 20% -10%, #1e3a5f 0%, transparent 55%),
-    radial-gradient(900px 500px at 110% 110%, #14306b 0%, transparent 50%),
-    #0b1220;
-  min-height: 100vh;
-  display: flex; align-items: center; justify-content: center;
-}
-.admin-login-wrap { width: 100%; max-width: 410px; padding: 20px; }
-.admin-login-card {
-  background: #fff;
-  border-radius: 16px;
-  border: 1px solid rgba(255, 255, 255, .08);
-  padding: 40px 36px;
-  box-shadow: 0 24px 70px rgba(0, 0, 0, .45), 0 2px 8px rgba(0, 0, 0, .2);
-}
-.admin-login-icon {
-  width: 60px; height: 60px;
-  background: linear-gradient(150deg, #1d4ed8, #4f8bff);
-  border-radius: 15px;
-  display: inline-flex; align-items: center; justify-content: center;
-  font-size: 1.7rem; color: #fff;
-  box-shadow: 0 8px 22px rgba(37, 99, 235, .4);
-}
-
 /* ============================================================
    TRUST STORE PAGE
    ============================================================ */

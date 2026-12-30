@@ -1,3 +1,31 @@
+// CSRF: every POST carries the page's token (see app/csrf.py).
+(function () {
+  const meta = document.querySelector('meta[name="csrf-token"]');
+  const token = meta ? meta.content : '';
+  if (!token) return;
+  const addField = (form) => {
+    if ((form.getAttribute('method') || '').toLowerCase() !== 'post' || form.querySelector('input[name="csrf_token"]')) return;
+    const input = document.createElement('input');
+    input.type = 'hidden'; input.name = 'csrf_token'; input.value = token;
+    form.appendChild(input);
+  };
+  const addAll = () => document.querySelectorAll('form').forEach(addField);
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', addAll); else addAll();
+  // Forms added later, or submitted before DOMContentLoaded handlers ran.
+  document.addEventListener('submit', (e) => addField(e.target), true);
+  const nativeFetch = window.fetch.bind(window);
+  window.fetch = (input, init = {}) => {
+    const method = (init.method || (input instanceof Request ? input.method : 'GET')).toUpperCase();
+    const url = new URL(input instanceof Request ? input.url : input, location.href);
+    if (!['GET', 'HEAD', 'OPTIONS'].includes(method) && url.origin === location.origin) {
+      const headers = new Headers(init.headers || (input instanceof Request ? input.headers : undefined));
+      headers.set('X-CSRF-Token', token);
+      init = { ...init, headers };
+    }
+    return nativeFetch(input, init);
+  };
+})();
+
 // ── Custom alert modal ────────────────────────────────────────
 (function () {
   const TYPES = {
@@ -192,6 +220,7 @@ window.liveSearch = function (formId, resultIds, opts) {
   }
 
   form.addEventListener('submit', function (e) {
+    if (e.submitter && e.submitter.hasAttribute('formaction')) return;   // e.g. Export CSV: a real request
     e.preventDefault();
     clearTimeout(timer);
     run();

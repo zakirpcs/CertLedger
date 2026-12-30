@@ -19,6 +19,8 @@ Built with **FastAPI + PostgreSQL + Bootstrap 5**, deployed as a 4-service Docke
 - **Private, sign-in-only portal** — an administrator creates each account (no self sign-up). Users sign in to generate a CSR in-browser, submit it, and see **only their own** requests and certificates under **My Certificates**. Temporary passwords must be replaced at first sign-in; administrators can disable accounts, change roles or reset passwords at any time.
 - **Two-factor sign-in** — any account can add a code from an authenticator app (TOTP: Microsoft/Google Authenticator, 1Password, Bitwarden…) under *Two-factor sign-in* in the account menu, with 8 one-time recovery codes. The Dashboard reminds administrators who haven't turned it on, and warns while the first `admin` account still uses the initial password from `.env`. Administrators can reset another person's two-factor sign-in; if nobody can sign in, `docker exec -it certledger-backend python -m app.console reset-2fa|reset-password <username>` resets an account from the server.
 - **Activity log** — Authority → Activity log records who did what, when and from which IP: sign-ins and failed attempts, requests, signing, rejection, revocation and deletion, account and role changes, two-factor changes, and CA backups and restores. Each certificate's page shows its own history. The log can't be edited from the app and is included in CA backups.
+- **One-click renewal** — *Renew* on an issued certificate (highlighted in the last 30 days) opens a new request with the same names, type, organisation details and validity; a new key is made in the browser. Administrators renew from the certificate's page, which opens Issue Certificate pre-filled. The activity log notes which serial each renewal replaces.
+- **CSV export** — *Export CSV* on All Certificates and on the Activity log downloads what the filters show (UTF-8, opens in Excel; cells that would run as spreadsheet formulas are neutralised).
 - **Admin review workflow** — dashboard with live stats, pending-request queue, sign / reject / revoke actions, and a full certificate ledger.
 - **Certificate lifecycle** — issue signed certificates, revoke with a reason, and publish a Certificate Revocation List (CRL).
 - **mTLS ready** — every certificate has a type: **Server**, **Client** or **Server + Client**, with the matching key usages (`serverAuth` / `clientAuth`). Requesters pick the type, admins can change it at signing, and server types must name a DNS name or IP.
@@ -38,15 +40,23 @@ Built with **FastAPI + PostgreSQL + Bootstrap 5**, deployed as a 4-service Docke
 
 ## Screenshots
 
-| User Portal | Admin Dashboard |
+All screenshots use made-up sample data.
+
+| Sign in | Admin dashboard |
 |:---:|:---:|
-| ![Home](docs/screenshots/home.png) | ![Dashboard](docs/screenshots/dashboard.png) |
-| **All Certificates** | **CA Information** |
-| ![All Certificates](docs/screenshots/certificates.png) | ![CA Information](docs/screenshots/ca-info.png) |
+| ![Sign in](docs/screenshots/login.png) | ![Dashboard](docs/screenshots/dashboard.png) |
+| **All certificates** | **Activity log** |
+| ![All certificates](docs/screenshots/certificates.png) | ![Activity log](docs/screenshots/activity.png) |
+| **User portal** | **My certificates** |
+| ![Home](docs/screenshots/home.png) | ![My certificates](docs/screenshots/my-certificates.png) |
+| **Two-factor sign-in** | **CA information** |
+| ![Two-factor sign-in](docs/screenshots/two-factor.png) | ![CA information](docs/screenshots/ca-info.png) |
+| **Menus** | **Trust store guide** |
+| ![Navigation](docs/screenshots/navigation.png) | ![Trust store](docs/screenshots/trust-store.png) |
 
-**Trust Store installation guide**
+On a phone, tables turn into cards:
 
-![Trust Store](docs/screenshots/trust-store.png)
+<img src="docs/screenshots/phone.png" alt="My certificates on a phone" width="300">
 
 ---
 
@@ -138,6 +148,7 @@ Environment variables (see `.env.example`):
 ├── frontend/                   # nginx reverse proxy + TLS
 ├── certificate/                # one-shot self-signed cert generator
 ├── database/                   # Postgres init SQL
+├── tests/                      # end-to-end test suites and runner (tests/run.sh)
 └── backend/
     ├── app/
     │   ├── main.py             # FastAPI app + template config
@@ -145,6 +156,12 @@ Environment variables (see `.env.example`):
     │   ├── ca_ops.py           # CA init, CSR signing per type (server/client), CRL generation
     │   ├── auth.py             # session tokens, password hashing
     │   ├── portal.py           # sign-in for all accounts: current user, role checks, throttling
+    │   ├── mfa.py              # two-factor sign-in (TOTP) and recovery codes
+    │   ├── audit.py            # the activity log
+    │   ├── csrf.py             # CSRF cookie, tokens and checks
+    │   ├── renewal.py          # pre-filling a renewal from an issued certificate
+    │   ├── backup.py           # encrypted CA backup and restore
+    │   ├── console.py          # server-console account recovery
     │   └── routers/            # user (public) + admin routes
     ├── templates/              # Jinja2 templates (public + admin/)
     └── static/                 # CSS, JS (certlib.js: in-browser keys, CSRs, .p12), vendored Bootstrap + forge
@@ -164,13 +181,20 @@ Static assets are cache-busted automatically via a `static_v` token (computed fr
 
 ---
 
+## Tests
+
+`tests/run.sh` builds CertLedger and runs six end-to-end suites (about 250 checks) against a throwaway stack on `127.0.0.1:18088/18443`, in a headless browser and over HTTPS: sign-in and roles, backup and restore, the Users page, every page at phone/tablet/desktop widths, the activity log and two-factor sign-in, and CSRF/renewal/CSV export. Upgrades from older versions are tested too. See [tests/README.md](tests/README.md).
+
+---
+
 ## Security notes
 
 Reviewed against the **OWASP Top 10**. Protections in place:
 
 - **HTTPS everywhere** — HTTP is 301-redirected to HTTPS; **HSTS** enforces it. The only exceptions are the public, signed `/ca.crt`, `/crl.pem` and `/crl.der` (GET only), which revocation checkers must be able to fetch without TLS. Self-signed by default — front it with a real certificate in production.
 - **Hardened headers** — a restrictive **Content-Security-Policy** (`default-src 'self'`, no external origins, `object-src 'none'`, `frame-ancestors 'self'`), plus `X-Frame-Options`, `X-Content-Type-Options`, and `Referrer-Policy`.
-- **Session cookies** are `HttpOnly`, `Secure`, and `SameSite=Lax` (the last mitigates CSRF on state-changing admin actions). Sessions are signed with `SECRET_KEY` and expire after 8 hours.
+- **CSRF tokens** — every POST must carry a token derived (HMAC with `SECRET_KEY`) from a random per-browser cookie; forms get it from the page, `fetch` calls send it as `X-CSRF-Token`. A forged form on another site is refused with 403.
+- **Session cookies** are `HttpOnly`, `Secure`, and `SameSite=Lax`. Sessions are signed with `SECRET_KEY` and expire after 8 hours.
 - **Two-factor sign-in (TOTP, RFC 6238)** — the session starts only after the code; between the two steps a signed 5-minute cookie (scoped to `/login`) proves the password was right. Each code is accepted once, wrong codes are throttled (5 per account per 5 minutes), and recovery codes are stored as SHA-256 hashes. Turning it on signs out the account's other sessions.
 - **Login brute-force throttling** — 5 failed attempts per account and 20 per IP within 5 minutes (so one office NAT doesn't lock everyone out). The client IP is taken from nginx's `X-Real-IP`, which clients can't forge. Passwords are compared in constant time.
 - **Accounts** — passwords are hashed with **scrypt**; unknown usernames take as long as wrong passwords and get the same answer. Admin rights come from the account's role, read from the database on every request, so promoting, demoting or disabling someone takes effect at once. Sessions are bound to the account's password: changing or resetting a password, or disabling an account, signs out its other sessions.

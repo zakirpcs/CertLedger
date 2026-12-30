@@ -10,6 +10,7 @@ from contextlib import asynccontextmanager
 from sqlalchemy import inspect, text
 
 from .database import Base, engine
+from . import csrf
 from .routers import user, admin as admin_router
 from .ca_ops import CERT_TYPES, CRL_URL
 
@@ -120,6 +121,10 @@ app = FastAPI(
     redoc_url=None,
 )
 
+app.middleware("http")(csrf.middleware)
+app.add_exception_handler(csrf.CSRFError, csrf.error_response)
+
+
 @app.middleware("http")
 async def _default_user(request: Request, call_next):
     # Templates read request.state.user; portal pages set it once they know.
@@ -160,6 +165,7 @@ def _configure_templates(tmpl: Jinja2Templates):
     tmpl.env.globals["static_v"] = STATIC_VERSION
     tmpl.env.globals["CERT_TYPES"] = CERT_TYPES
     tmpl.env.globals["CRL_URL"] = CRL_URL
+    tmpl.env.globals["csrf_token"] = csrf.token
 
 
 # Patch the template instances used by routers

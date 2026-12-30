@@ -15,6 +15,14 @@
 
 <div class="row g-4">
   <div class="col-lg-6">
+{% if renew %}
+<div class="alert alert-info border-0 shadow-sm d-flex gap-3 align-items-start cl-renew-banner" role="status">
+  <i class="bi bi-arrow-repeat fs-4" aria-hidden="true"></i>
+  <div><strong>Renewing {{ renew.cn }}</strong> (serial {{ renew.serial }}, expires {{ renew.expires }}).
+    The names, type and details are filled in from the current certificate. A new key is generated. After installing the new certificate, revoke the old one if it should stop working at once.</div>
+</div>
+<script type="application/json" id="renewData">{{ renew | tojson }}</script>
+{% endif %}
     <form id="issueForm" class="card shadow-sm border-0" novalidate autocomplete="off">
       <div class="card-body p-4">
         <div class="mb-3">

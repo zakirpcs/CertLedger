@@ -35,6 +35,25 @@
     $('iName').readOnly = $('iEmail').readOnly = linked;
   });
 
+  // Renewal (/admin/issue?renew=<id>): start from the current certificate's values.
+  const renewEl = document.getElementById('renewData');
+  const renew = renewEl ? JSON.parse(renewEl.textContent) : null;
+  if (renew) {
+    const typeEl = form.querySelector(`input[name="cert_type"][value="${renew.cert_type}"]`);
+    if (typeEl) { typeEl.checked = true; typeEl.dispatchEvent(new Event('change', { bubbles: true })); }
+    $('iCn').value = renew.cn;
+    $('iSans').value = renew.sans.join(', ');
+    if (renew.user_id && userSel.querySelector(`option[value="${renew.user_id}"]`)) {
+      userSel.value = String(renew.user_id); userSel.dispatchEvent(new Event('change'));
+    } else {
+      $('iName').value = renew.requester_name; $('iEmail').value = renew.requester_email;
+    }
+    $('iDept').value = renew.department || renew.ou || '';
+    $('iOrg').value = renew.org || '';
+    $('iPurpose').value = renew.purpose;
+    $('iValidity').value = String(renew.validity);
+  }
+
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
     fail('');
@@ -73,6 +92,7 @@
           requester_name: name, requester_email: email,
           requester_department: $('iDept').value.trim(), purpose: $('iPurpose').value.trim(),
           validity_days: parseInt($('iValidity').value, 10),
+          renews: renew ? renew.id : null,
         }),
       });
       const data = await resp.json().catch(() => ({}));
