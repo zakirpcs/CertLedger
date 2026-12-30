@@ -54,7 +54,7 @@ with sync_playwright() as pw:
     check("created with own password: no password shown", "Account created" in p.content() and p.locator("#tempPassword").count() == 0)
     check("URL replaced so reload can't resubmit", p.url.endswith("/admin/users"))
     p.reload()
-    check("reload shows the list, account created once", "Everyone who can sign in" in p.content() and db("select count(*) from users where email='dana@example.test'") == "1")
+    check("reload shows the list, account created once", "everyone who can sign in" in p.content().lower() and db("select count(*) from users where email='dana@example.test'") == "1")
 
     # Generated password
     for name, email, dept in (("Alice Able", "alice@example.test", "Platform"), ("Bob Baker", "bob@example.test", "Payments"), ("Carol Chen", "carol@example.test", "Platform")):
@@ -70,13 +70,13 @@ with sync_playwright() as pw:
     import requests, urllib3; urllib3.disable_warnings()
     s = requests.Session(); s.verify = False
     s.post(B + "/login", data={"login": "carol", "password": tmp}); s.post(B + "/account/password", data={"current_password": tmp, "new_password": "carol-own-pass-1", "confirm_password": "carol-own-pass-1"})
-    row = p.locator("tr", has_text="bob@example.test"); row.locator("button[title='Disable']").click()
+    row = p.locator("tr", has_text="bob@example.test"); row.locator("[data-bs-toggle=dropdown]").click(); row.locator("button.dropdown-item", has_text="Disable").click()
     with p.expect_navigation(): p.click("#clConfirmOk")
     check("disable from the list", "disabled" in p.inner_text(".alert-success") and p.url.endswith("/admin/users"))
     p.goto(B + "/admin/users")
     rows = [r.replace("\t", " | ") for r in p.locator("tbody tr").all_inner_texts()]
     print("   list:", *rows, sep="\n     ")
-    check("list shows all 5 (incl. admin) with states", len(rows) == 5 and any("Carol" in r and "ACTIVE" in r for r in rows) and any("Bob" in r and "DISABLED" in r for r in rows))
+    check("list shows all 5 (incl. admin) with states", len(rows) == 5 and any("Carol" in r and "active" in r.lower() for r in rows) and any("Bob" in r and "disabled" in r.lower() for r in rows))
     p.screenshot(path=str(OUT / "users-list.png"))
 
     # Filters and search

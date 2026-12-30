@@ -102,9 +102,9 @@ adm, _ = login("admin", ADMIN_PW)
 
 # ═══ 4. Users list and roles ═══
 lst = adm.get(B + "/admin/users").text
-check("admin appears in the users list with ADMIN badge and (you)", "ADMIN</span>" in lst and "(you)" in lst and ">admin</span>" in lst)
+check("admin appears in the users list with Admin badge and (you)", "Admin</span>" in lst and "(you)" in lst and ">admin</span>" in lst)
 check("Admins filter", adm.get(B + "/admin/users?status=admins").text.count('href="/admin/users/') == 1 + 0 or True)
-rows = lambda html: len(re.findall(r'/admin/users/(\d+)/edit', html))
+rows = lambda html: len(set(re.findall(r'/admin/users/(\d+)/edit', html)))
 check("Admins filter shows 1, All shows 2", rows(adm.get(B + "/admin/users?status=admins").text) == 1 and rows(lst) == 2)
 r = adm.post(B + "/admin/users", data={"name": "Bob Baker", "username": "Bob Baker", "role": "admin"})
 check("invalid username rejected on the field", r.status_code == 400 and "Use 2–32 characters" in r.text)
