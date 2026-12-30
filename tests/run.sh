@@ -8,7 +8,7 @@
 set -uo pipefail
 cd "$(dirname "$0")"
 TESTS=$PWD; ROOT=$(cd .. && pwd)
-ALL=(sign_in backup users_page layout audit_two_factor csrf_renewal_csv)
+ALL=(sign_in backup users_page layout audit_two_factor csrf_renewal_csv email)
 SUITES=("${@:-${ALL[@]}}")
 # Older versions the upgrade tests start from.
 OLD_VERSIONS=(ff2e1fd 19c4520)

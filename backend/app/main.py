@@ -1,3 +1,4 @@
+import asyncio
 import json
 import datetime
 import os
@@ -10,7 +11,7 @@ from contextlib import asynccontextmanager
 from sqlalchemy import inspect, text
 
 from .database import Base, engine
-from . import csrf
+from . import csrf, mailer
 from .routers import user, admin as admin_router
 from .ca_ops import CERT_TYPES, CRL_URL
 
@@ -52,6 +53,8 @@ def _migrate() -> None:
                               "REFERENCES users(id) ON DELETE SET NULL"))
             conn.execute(text("CREATE INDEX IF NOT EXISTS ix_certificate_requests_user_id "
                               "ON certificate_requests (user_id)"))
+        if "expiry_reminders_sent" not in columns:
+            conn.execute(text("ALTER TABLE certificate_requests ADD COLUMN expiry_reminders_sent TEXT"))
 
 
     users = {c["name"]: c for c in inspect(engine).get_columns("users")}
@@ -110,7 +113,9 @@ async def lifespan(app: FastAPI):
     Base.metadata.create_all(bind=engine)
     _migrate()
     _ensure_admin()
+    reminders = asyncio.create_task(mailer.reminder_loop())
     yield
+    reminders.cancel()
 
 
 app = FastAPI(

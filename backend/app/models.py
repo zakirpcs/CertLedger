@@ -93,6 +93,8 @@ class CertificateRequest(Base):
     # server / client / both (see ca_ops.CERT_TYPES). Rows from before types
     # existed are "both": those certificates were issued for both uses.
     cert_type = Column(String(20), nullable=False, default="server", server_default="both")
+    # Expiry reminders already sent for this certificate: JSON list of day thresholds, e.g. [30, 7].
+    expiry_reminders_sent = Column(Text)
 
     # Status & timestamps
     status = Column(String(20), default=CertStatus.PENDING)
@@ -105,3 +107,12 @@ class CertificateRequest(Base):
     # Admin notes
     admin_notes = Column(Text)
     revocation_reason = Column(String(255))
+
+
+class AppSetting(Base):
+    """Small key → JSON settings store (email settings). Not part of CA backups."""
+    __tablename__ = "app_settings"
+
+    key = Column(String(64), primary_key=True)
+    value = Column(Text, nullable=False, default="{}")
+    updated_at = Column(DateTime, server_default=func.now(), onupdate=func.now())

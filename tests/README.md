@@ -24,6 +24,7 @@ from an empty database; nothing touches a running CertLedger.
 | `layout` | every page at 375, 768 and 1280 px: no sideways scrolling, no script errors |
 | `audit_two_factor` | activity log, two-factor sign-in, recovery codes, console recovery, upgrade from `19c4520` |
 | `csrf_renewal_csv` | CSRF tokens (including a forged cross-site form), one-click renewal, CSV export |
+| `email` | SMTP settings and validation, encrypted password, test email and its error messages, notices for new/signed/rejected/revoked requests, expiry reminders, header injection; uses `helpers/smtp_sink.py`, a small SMTP server (STARTTLS, login) on the test network |
 
 `helpers/sitecustomize.py` (loaded through `PYTHONPATH`) makes `requests`
 sessions send the CSRF token the way CertLedger's pages do.

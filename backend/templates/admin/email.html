@@ -1,0 +1,213 @@
+{% extends "admin/base_admin.html" %}
+{% block title %}Email notifications{% endblock %}
+{% set active = 'email' %}
+{% set me = request.state.user %}
+
+{% block breadcrumb %}
+<li class="breadcrumb-item active">Email notifications</li>
+{% endblock %}
+
+{% macro invalid(name) %}{% if field == name %} is-invalid{% endif %}{% endmacro %}
+{% macro check(name, label, hint='') %}
+<div class="form-check mb-2">
+  <input class="form-check-input" type="checkbox" id="e_{{ name }}" name="{{ name }}" {% if cfg[name] %}checked{% endif %}>
+  <label class="form-check-label" for="e_{{ name }}">{{ label }}{% if hint %}<span class="d-block small text-muted">{{ hint }}</span>{% endif %}</label>
+</div>
+{% endmacro %}
+
+{% block content %}
+<div class="mb-4">
+  <h3 class="fw-bold mb-1"><i class="bi bi-envelope text-primary me-2"></i>Email notifications</h3>
+  <p class="text-muted mb-0">Tell administrators about new requests, and tell people when their certificate is ready, rejected, revoked or about to expire.</p>
+</div>
+
+{% if notice %}
+<div class="alert alert-success border-0 shadow-sm" role="status"><i class="bi bi-check-circle-fill me-2"></i>{{ notice }}</div>
+{% endif %}
+{% if error %}
+<div class="alert alert-danger border-0 shadow-sm" role="alert"><i class="bi bi-exclamation-triangle-fill me-2"></i>{{ error }}</div>
+{% endif %}
+{% if password_unreadable %}
+<div class="alert alert-warning border-0 shadow-sm" role="alert"><i class="bi bi-key me-2"></i>The saved SMTP password can't be read any more (the server's <code>SECRET_KEY</code> changed). Enter it again.</div>
+{% endif %}
+
+<div class="row g-4">
+  <div class="col-xl-8">
+    <form method="post" action="/admin/email" autocomplete="off" id="emailForm" novalidate>
+      <div class="card shadow-sm border-0 mb-4">
+        <div class="card-body p-4">
+          <div class="d-flex flex-wrap align-items-center justify-content-between gap-3 mb-3">
+            <h5 class="fw-semibold mb-0">Mail server</h5>
+            {% if ready %}
+            <span class="badge bg-success-subtle text-success-emphasis border border-success-subtle px-3 py-2"><i class="bi bi-check2 me-1"></i>Email is on</span>
+            {% else %}
+            <span class="badge bg-secondary-subtle text-secondary-emphasis border border-secondary-subtle px-3 py-2"><i class="bi bi-pause-circle me-1"></i>Email is off</span>
+            {% endif %}
+          </div>
+
+          <div class="form-check form-switch mb-4">
+            <input class="form-check-input" type="checkbox" role="switch" id="e_enabled" name="enabled" {% if cfg.enabled %}checked{% endif %}>
+            <label class="form-check-label fw-semibold" for="e_enabled">Send email notifications</label>
+          </div>
+
+          <div class="row g-3">
+            <div class="col-md-6">
+              <label class="form-label fw-semibold" for="e_host">SMTP server</label>
+              <input class="form-control{{ invalid('host') }}" id="e_host" name="host" value="{{ cfg.host }}" placeholder="smtp.example.com" maxlength="253" spellcheck="false">
+            </div>
+            <div class="col-6 col-md-2">
+              <label class="form-label fw-semibold" for="e_port">Port</label>
+              <input class="form-control{{ invalid('port') }}" id="e_port" name="port" type="number" min="1" max="65535" value="{{ cfg.port }}" inputmode="numeric">
+            </div>
+            <div class="col-6 col-md-4">
+              <label class="form-label fw-semibold" for="e_security">Security</label>
+              <select class="form-select{{ invalid('security') }}" id="e_security" name="security">
+                {% for key, label in security_options.items() %}
+                <option value="{{ key }}" {% if cfg.security == key %}selected{% endif %}>{{ label }}</option>
+                {% endfor %}
+              </select>
+            </div>
+            <div class="col-12 form-text mt-1">Usual ports: 587 with STARTTLS, 465 with SSL/TLS, 25 with none (internal relays only).</div>
+            <div class="col-md-6">
+              <label class="form-label fw-semibold" for="e_username">Username <span class="text-muted fw-normal">(optional)</span></label>
+              <input class="form-control" id="e_username" name="username" value="{{ cfg.username }}" autocomplete="off" spellcheck="false" maxlength="255">
+            </div>
+            <div class="col-md-6">
+              <label class="form-label fw-semibold" for="e_password">Password</label>
+              <input class="form-control" id="e_password" name="password" type="password" autocomplete="new-password"
+                     placeholder="{{ '••••••••' if has_password else 'Not set' }}" aria-describedby="e_password_help">
+              <div class="form-text" id="e_password_help">{{ 'Saved. Leave blank to keep it.' if has_password else 'Stored encrypted; never shown again.' }}</div>
+              {% if has_password %}
+              <div class="form-check mt-2">
+                <input class="form-check-input" type="checkbox" id="e_clear_password" name="clear_password">
+                <label class="form-check-label small" for="e_clear_password">Remove the saved password</label>
+              </div>
+              {% endif %}
+            </div>
+            <div class="col-12">
+              <div class="form-check">
+                <input class="form-check-input" type="checkbox" id="e_verify_tls" name="verify_tls" {% if cfg.verify_tls %}checked{% endif %}>
+                <label class="form-check-label" for="e_verify_tls">Check the mail server's certificate
+                  <span class="d-block small text-muted">Untick only for an internal server with a self-signed certificate.</span></label>
+              </div>
+            </div>
+          </div>
+
+          <hr class="my-4">
+          <h6 class="fw-semibold mb-3">Sender and links</h6>
+          <div class="row g-3">
+            <div class="col-md-6">
+              <label class="form-label fw-semibold" for="e_from_address">From address</label>
+              <input class="form-control{{ invalid('from_address') }}" id="e_from_address" name="from_address" type="email" value="{{ cfg.from_address }}" placeholder="certledger@example.com" maxlength="255">
+            </div>
+            <div class="col-md-6">
+              <label class="form-label fw-semibold" for="e_from_name">From name</label>
+              <input class="form-control" id="e_from_name" name="from_name" value="{{ cfg.from_name }}" maxlength="100">
+            </div>
+            <div class="col-12">
+              <label class="form-label fw-semibold" for="e_base_url">CertLedger address</label>
+              <input class="form-control{{ invalid('base_url') }}" id="e_base_url" name="base_url" value="{{ cfg.base_url }}" placeholder="https://certs.example.com" maxlength="255" spellcheck="false">
+              <div class="form-text">Used for the links in emails. <button type="button" class="btn btn-link btn-sm p-0 align-baseline" id="useThisAddress">Use this page's address</button></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card shadow-sm border-0 mb-4">
+        <div class="card-body p-4">
+          <h5 class="fw-semibold mb-3">What to send</h5>
+          <div class="row g-4">
+            <div class="col-md-6">
+              <h6 class="text-muted small text-uppercase fw-semibold mb-2">To administrators</h6>
+              {{ check('notify_new_request', 'A new request is waiting') }}
+              <label class="form-label small fw-semibold mt-2" for="e_admin_addresses">Send to</label>
+              <textarea class="form-control form-control-sm{{ invalid('admin_addresses') }}" id="e_admin_addresses" name="admin_addresses" rows="2" placeholder="pki-team@example.com" spellcheck="false">{{ cfg.admin_addresses }}</textarea>
+              <div class="form-text">Separate addresses with commas. Leave blank to use the administrators' own addresses{% if admin_fallback %} ({{ admin_fallback|join(', ') }}){% else %} (<span class="text-danger">none of them has one</span>){% endif %}.</div>
+            </div>
+            <div class="col-md-6">
+              <h6 class="text-muted small text-uppercase fw-semibold mb-2">To the person who requested</h6>
+              {{ check('notify_signed', 'Their certificate is ready') }}
+              {{ check('notify_rejected', 'Their request was rejected', 'Includes the reason you give.') }}
+              {{ check('notify_revoked', 'Their certificate was revoked') }}
+            </div>
+          </div>
+
+          <hr class="my-4">
+          <h6 class="text-muted small text-uppercase fw-semibold mb-2">Expiry reminders</h6>
+          {{ check('notify_expiry', 'Remind the owner before a certificate expires', "Not sent once it's been renewed or revoked.") }}
+          <div class="row g-3 align-items-end mt-0">
+            <div class="col-sm-5 col-md-4">
+              <label class="form-label small fw-semibold" for="e_expiry_days">Days before expiry</label>
+              <input class="form-control form-control-sm{{ invalid('expiry_days') }}" id="e_expiry_days" name="expiry_days" value="{{ cfg.expiry_days }}" placeholder="30, 7" maxlength="40">
+            </div>
+            <div class="col-sm-7 col-md-8">
+              {{ check('expiry_copy_admins', 'Send administrators a copy') }}
+            </div>
+          </div>
+          <div class="form-text">Checked every hour; each certificate gets each reminder once.</div>
+        </div>
+      </div>
+
+      <div class="d-flex flex-wrap gap-2 mb-4">
+        <button type="submit" class="btn btn-primary px-4"><i class="bi bi-check2 me-2"></i>Save settings</button>
+        <a href="/admin/email" class="btn btn-outline-secondary">Discard changes</a>
+      </div>
+    </form>
+  </div>
+
+  <div class="col-xl-4">
+    <div class="card shadow-sm border-0 mb-4">
+      <div class="card-body p-4">
+        <h5 class="fw-semibold mb-1">Send a test email</h5>
+        <p class="small text-muted">Uses the saved settings: save first.</p>
+        <form method="post" action="/admin/email/test" class="cl-busy-form">
+          <label class="form-label small fw-semibold" for="e_test_to">Send to</label>
+          <input class="form-control mb-3{{ invalid('test_to') }}" id="e_test_to" name="to" type="email" value="{{ me.email if me and me.email else '' }}" required>
+          <button type="submit" class="btn btn-outline-primary w-100" {% if not (cfg.host and cfg.from_address) %}disabled{% endif %}>
+            <i class="bi bi-send me-2"></i>Send test email</button>
+        </form>
+      </div>
+    </div>
+
+    <div class="card shadow-sm border-0 mb-4">
+      <div class="card-body p-4">
+        <h5 class="fw-semibold mb-3">Status</h5>
+        <dl class="small mb-0">
+          <dt class="text-muted fw-normal">Last email sent</dt>
+          <dd>{{ status.last_ok_at or 'None yet' }}</dd>
+          {% if status.last_error %}
+          <dt class="text-muted fw-normal">Last failure{% if status.last_error_at %} · {{ status.last_error_at }}{% endif %}</dt>
+          <dd class="text-danger mb-0">{{ status.last_error }}</dd>
+          {% endif %}
+        </dl>
+        {% if ready and cfg.notify_expiry %}
+        <form method="post" action="/admin/email/reminders" class="mt-3 cl-busy-form">
+          <button type="submit" class="btn btn-sm btn-outline-secondary"><i class="bi bi-alarm me-1"></i>Send due reminders now</button>
+        </form>
+        {% endif %}
+        <p class="small text-muted mt-3 mb-0">Failures also appear in the <a href="/admin/activity?category=email">activity log</a>.</p>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+document.getElementById('useThisAddress').addEventListener('click', function () {
+  document.getElementById('e_base_url').value = window.location.origin;
+});
+var ports = {starttls: 587, ssl: 465, none: 25};
+document.getElementById('e_security').addEventListener('change', function () {
+  var port = document.getElementById('e_port');
+  if (['587', '465', '25', ''].indexOf(port.value) !== -1) port.value = ports[this.value];
+});
+document.querySelectorAll('.cl-busy-form').forEach(function (f) {
+  f.addEventListener('submit', function () {
+    var b = f.querySelector('button[type=submit]');
+    b.disabled = true;
+    b.innerHTML = '<span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>Working…';
+  });
+});
+</script>
+{% endblock %}

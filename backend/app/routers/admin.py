@@ -1,4 +1,5 @@
 import re
+import asyncio
 import io
 import csv
 import json
@@ -14,7 +15,7 @@ from sqlalchemy import func
 from ..database import get_db
 from ..models import CertificateRequest, CertStatus, User, AuditEvent
 from .. import backup as ca_backup
-from .. import audit, csrf, renewal
+from .. import audit, csrf, mailer, renewal
 from ..ca_ops import (ca_exists, init_ca, sign_csr, get_ca_info, generate_crl, parse_csr,
                       check_cert_type, CA_CERT_PATH, CERT_TYPES, DEFAULT_CERT_TYPE)
 from ..auth import (USER_COOKIE, ADMIN_PASSWORD, hash_password, verify_password, password_problem, username_problem,
@@ -395,6 +396,7 @@ async def sign_certificate(
     audit.record(db, "certificate.signed",
                  f"Signed a {chosen_type} certificate for {cert_req.common_name}, serial {cert_req.serial_number}",
                  request=request, target=cert_req.common_name, target_url=f"/admin/certificate/{cert_id}")
+    mailer.notify_decision(db, cert_req, "signed")
 
     return RedirectResponse(f"/admin/certificate/{cert_id}", status_code=302)
 
@@ -424,6 +426,7 @@ async def reject_certificate(
     audit.record(db, "certificate.rejected", f"Rejected the request for {cert_req.common_name}"
                  + (f": {cert_req.admin_notes}" if cert_req.admin_notes else ""),
                  request=request, target=cert_req.common_name, target_url=f"/admin/certificate/{cert_id}")
+    mailer.notify_decision(db, cert_req, "rejected")
 
     return RedirectResponse(f"/admin/certificate/{cert_id}", status_code=302)
 
@@ -456,6 +459,7 @@ async def revoke_certificate(
     audit.record(db, "certificate.revoked",
                  f"Revoked {cert_req.common_name}, serial {cert_req.serial_number} (reason: {revocation_reason})",
                  request=request, target=cert_req.common_name, target_url=f"/admin/certificate/{cert_id}")
+    mailer.notify_decision(db, cert_req, "revoked")
 
     return RedirectResponse(f"/admin/certificate/{cert_id}", status_code=302)
 
@@ -630,6 +634,8 @@ async def issue_certificate(request: Request, db: Session = Depends(get_db), _=D
                  f"Issued a {cert_type} certificate for {csr_info['common_name']} directly"
                  + (f" to {name}" if name else "") + f", serial {serial}" + _renewing(db, body.get("renews")),
                  request=request, target=csr_info["common_name"], target_url=f"/admin/certificate/{cert_req.id}")
+    if cert_req.user_id:              # linked to an account: they can download it from the portal
+        mailer.notify_decision(db, cert_req, "signed")
     with open(CA_CERT_PATH) as f:
         ca_pem = f.read()
     return JSONResponse({
@@ -963,3 +969,123 @@ async def download_backup(
         "Content-Disposition": f'attachment; filename="certledger-ca-backup-{stamp}.tar.gz.enc"',
         "Cache-Control": "no-store",
     })
+
+
+# --- Email notifications (SMTP settings, test email, expiry reminders) ---
+
+def _email_page(request: Request, db: Session, cfg: dict | None = None, error: str = "", notice: str = "",
+                field: str = "", status_code: int = 200):
+    cfg = cfg or mailer.load(db)
+    return templates.TemplateResponse("admin/email.html", {
+        "request": request, "cfg": cfg, "status": mailer.status(db), "error": error, "notice": notice, "field": field,
+        "security_options": mailer.SECURITY, "has_password": bool(cfg.get("password_enc")),
+        "password_unreadable": mailer.decrypt_password(cfg.get("password_enc", "")) is None,
+        "ready": mailer.is_ready(cfg), "admin_fallback": mailer.admin_recipients(db, {**cfg, "admin_addresses": ""}),
+    }, status_code=status_code)
+
+
+@router.get("/email", response_class=HTMLResponse)
+async def email_page(request: Request, notice: str = "", db: Session = Depends(get_db), _=Depends(require_admin)):
+    messages = {"saved": "Email settings saved.", "cleared": "Saved. The SMTP password was removed."}
+    return _email_page(request, db, notice=messages.get(notice, ""))
+
+
+@router.post("/email")
+async def email_save(request: Request, db: Session = Depends(get_db), admin=Depends(require_admin)):
+    form = await request.form()
+    old = mailer.load(db)
+    get = lambda k: str(form.get(k, "")).strip()
+    flag = lambda k: form.get(k) == "on"
+    cfg = {**old,
+           "enabled": flag("enabled"), "host": get("host"), "security": get("security"), "verify_tls": flag("verify_tls"),
+           "username": get("username"), "from_address": get("from_address"), "from_name": get("from_name")[:100],
+           "base_url": get("base_url").rstrip("/"), "admin_addresses": get("admin_addresses"),
+           "notify_new_request": flag("notify_new_request"), "notify_signed": flag("notify_signed"),
+           "notify_rejected": flag("notify_rejected"), "notify_revoked": flag("notify_revoked"),
+           "notify_expiry": flag("notify_expiry"), "expiry_days": get("expiry_days"),
+           "expiry_copy_admins": flag("expiry_copy_admins")}
+
+    def fail(msg, field):
+        return _email_page(request, db, cfg=cfg, error=msg, field=field, status_code=400)
+
+    if cfg["host"] and not mailer.HOST_RE.fullmatch(cfg["host"]):
+        return fail("Enter the mail server as a host name or IP address, without http:// or a port.", "host")
+    try:
+        cfg["port"] = int(get("port") or 0)
+    except ValueError:
+        cfg["port"] = 0
+    if not 1 <= cfg["port"] <= 65535:
+        return fail("Enter a port between 1 and 65535 (usually 587, 465 or 25).", "port")
+    if cfg["security"] not in mailer.SECURITY:
+        return fail("Choose a connection security option.", "security")
+    if cfg["from_address"] and not mailer.EMAIL_RE.fullmatch(cfg["from_address"]):
+        return fail("The sender address isn't a valid email address.", "from_address")
+    if cfg["base_url"] and not re.fullmatch(r"https?://[^\s/]+(/[^\s]*)?", cfg["base_url"]):
+        return fail("The CertLedger address must start with https:// (e.g. https://certs.example.com).", "base_url")
+    bad = mailer.bad_addresses(cfg["admin_addresses"])
+    if bad:
+        return fail(f"Not a valid email address: {', '.join(bad[:3])}", "admin_addresses")
+    if cfg["notify_expiry"] and not mailer.expiry_days(cfg):
+        return fail("Enter when to send expiry reminders as days before expiry, e.g. 30, 7.", "expiry_days")
+    if cfg["notify_expiry"]:
+        cfg["expiry_days"] = ", ".join(str(d) for d in mailer.expiry_days(cfg))
+    if cfg["enabled"] and not (cfg["host"] and cfg["from_address"]):
+        return fail("To turn on email, enter at least the mail server and the sender address.",
+                    "host" if not cfg["host"] else "from_address")
+    if cfg["username"] and cfg["security"] == "none" and form.get("password"):
+        return fail("Don't send a password without encryption: choose STARTTLS or SSL/TLS.", "security")
+
+    notice = "saved"
+    if form.get("clear_password") == "on":
+        cfg["password_enc"] = ""
+        notice = "cleared"
+    elif form.get("password"):
+        cfg["password_enc"] = mailer.encrypt_password(str(form.get("password")))
+    mailer.save(db, cfg)
+
+    changed = [k for k in mailer.DEFAULTS if k != "password_enc" and old.get(k) != cfg.get(k)]
+    if old.get("password_enc") != cfg.get("password_enc"):
+        changed.append("password")
+    if changed:
+        state = "on" if cfg["enabled"] else "off"
+        audit.record(db, "email.settings_changed", f"Changed email settings (email is {state}; changed: {', '.join(changed)})",
+                     request=request, target_url="/admin/email")
+    return RedirectResponse(f"/admin/email?notice={notice}", status_code=303)
+
+
+@router.post("/email/test")
+async def email_test(request: Request, to: str = Form(""), db: Session = Depends(get_db), admin=Depends(require_admin)):
+    cfg = mailer.load(db)
+    to = to.strip()
+    if not (cfg["host"] and cfg["from_address"]):
+        return _email_page(request, db, error="Save the mail server and sender address first.", status_code=400)
+    if not mailer.EMAIL_RE.fullmatch(to):
+        return _email_page(request, db, error="Enter a valid address to send the test email to.", field="test_to", status_code=400)
+    who = getattr(admin, "username", "an administrator")
+    try:
+        await asyncio.to_thread(mailer.deliver, cfg, [mailer.test_message(cfg, to, who)])
+    except Exception as exc:                  # noqa: BLE001 - shown to the admin
+        error = mailer.describe_error(exc)
+        mailer._record_status(db, False, error)
+        audit.record(db, "email.failed", f"Test email to {to} failed: {error}", request=request, target_url="/admin/email")
+        return _email_page(request, db, error=f"The test email wasn't sent. {error}", status_code=502)
+    mailer._record_status(db, True)
+    audit.record(db, "email.test_sent", f"Sent a test email to {to}", request=request, target_url="/admin/email")
+    return _email_page(request, db, notice=f"Test email sent to {to}. If it doesn't arrive, check the spam folder and the mail server's logs."
+                       + ("" if cfg["enabled"] else " Notifications are still off: tick “Send email notifications” and save."))
+
+
+@router.post("/email/reminders")
+async def email_reminders_now(request: Request, db: Session = Depends(get_db), _=Depends(require_admin)):
+    cfg = mailer.load(db)
+    if not (mailer.is_ready(cfg) and cfg["notify_expiry"]):
+        return _email_page(request, db, error="Turn on email and expiry reminders first.", status_code=400)
+    sent, error = await asyncio.to_thread(lambda: mailer.send_due_reminders(db))
+    if sent:
+        audit.record(db, "email.reminders_sent", f"Sent {sent} expiry reminder{'s' if sent != 1 else ''} (run by hand)",
+                     request=request, target_url="/admin/email")
+    if error:
+        audit.record(db, "email.failed", f"Couldn't send expiry reminders: {error}", request=request, target_url="/admin/email")
+        return _email_page(request, db, error=f"Sent {sent} reminder(s), then stopped: {error}", status_code=502)
+    return _email_page(request, db, notice=f"Sent {sent} expiry reminder{'s' if sent != 1 else ''}." if sent else
+                       "No reminders are due right now. Each certificate gets each reminder once.")

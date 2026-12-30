@@ -40,7 +40,7 @@
         <ul class="navbar-nav cl-navmenu me-auto">
         {% if area == 'admin' %}
           {% set in_certs = active in ('pending', 'certificates', 'issue') %}
-          {% set in_ca = active in ('ca_info', 'backup', 'activity') %}
+          {% set in_ca = active in ('ca_info', 'backup', 'email', 'activity') %}
           <li class="nav-item">
             <a class="nav-link cl-navlink {{ 'active' if active == 'dashboard' }}" href="/admin/dashboard" {% if active == 'dashboard' %}aria-current="page"{% endif %}>
               <i class="bi bi-speedometer2" aria-hidden="true"></i>Dashboard</a>
@@ -69,6 +69,7 @@
             <ul class="dropdown-menu cl-menu">
               {{ item('/admin/ca-info', 'bi-award-fill', 'CA information', 'Certificate, fingerprints, validity', active == 'ca_info') }}
               {{ item('/admin/backup', 'bi-safe', 'CA backup', 'Encrypted backup and restore', active == 'backup') }}
+              {{ item('/admin/email', 'bi-envelope', 'Email notifications', 'Mail server and what to send', active == 'email') }}
               <li><hr class="dropdown-divider"></li>
               {{ item('/admin/activity', 'bi-clock-history', 'Activity log', 'Who did what, and when', active == 'activity') }}
             </ul>

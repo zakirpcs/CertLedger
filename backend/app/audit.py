@@ -36,10 +36,14 @@ ACTIONS = {
     "ca.created":              ("ca", "Created the CA"),
     "ca.backup_downloaded":    ("ca", "Downloaded a backup"),
     "ca.restored":             ("ca", "Restored from backup"),
+    "email.settings_changed":  ("email", "Changed email settings"),
+    "email.test_sent":         ("email", "Sent a test email"),
+    "email.reminders_sent":    ("email", "Sent expiry reminders"),
+    "email.failed":            ("email", "Email failed"),
     "console.password_reset":  ("users", "Reset password (server console)"),
     "console.2fa_reset":       ("users", "Reset two-factor (server console)"),
 }
-CATEGORIES = {"certificates": "Certificates", "users": "Users", "sign-in": "Sign-in", "ca": "CA"}
+CATEGORIES = {"certificates": "Certificates", "users": "Users", "sign-in": "Sign-in", "ca": "CA", "email": "Email"}
 
 
 def client_ip(request: Request) -> str:

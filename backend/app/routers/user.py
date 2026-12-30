@@ -15,7 +15,7 @@ from ..ca_ops import CRL_URL as CRL_URL_PUBLIC
 from ..auth import (USER_COOKIE, LEGACY_ADMIN_COOKIE, SESSION_MAX_AGE, create_user_token, verify_password,
                     hash_password, password_problem, DUMMY_PASSWORD_HASH, MFA_COOKIE, MFA_MAX_AGE,
                     create_mfa_token, load_mfa_token, token_matches)
-from .. import audit, csrf, mfa, renewal
+from .. import audit, csrf, mailer, mfa, renewal
 from ..portal import (current_user, require_user, safe_next, login_redirect, home_for, set_admin_menu,
                       login_blocked, record_failure, clear_failures)
 from ..audit import client_ip as _client_ip
@@ -444,6 +444,7 @@ async def submit_csr(
                  f"Requested a {cert_type} certificate for {csr_info['common_name']} ({validity_days} days)"
                  + (f", renewing serial {renewed.serial_number}" if renewed and renewed.serial_number else ""),
                  request=request, actor=user, target=csr_info["common_name"], target_url=f"/admin/certificate/{cert_req.id}")
+    mailer.notify_new_request(db, cert_req)
 
     if wants_json:
         return JSONResponse({"tracking_id": tracking_id, "common_name": csr_info["common_name"]})

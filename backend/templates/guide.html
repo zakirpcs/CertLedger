@@ -51,6 +51,7 @@
             <li><a href="#revoke">Revoking</a></li>
             <li><a href="#users">Managing users</a></li>
             <li><a href="#backup">Backing up the CA</a></li>
+            <li><a href="#email">Email notifications</a></li>
             <li><a href="#activity">Activity log</a></li>
             <li><a href="#lockout">If no administrator can sign in</a></li>
             <li><a href="#security">Good practice</a></li>
@@ -299,6 +300,24 @@
           </ol>
           <p class="mb-0">To restore, install CertLedger on a new server, sign in as <code>admin</code>, and use <strong>Restore from a
             backup</strong> on the CA setup page.</p>
+        </section>
+
+        <section id="email" class="cl-guide-section">
+          <h2><span class="cl-guide-num"><i class="bi bi-envelope"></i></span>Email notifications</h2>
+          <p>Under <a href="/admin/email">Authority → Email notifications</a>, enter your mail server (SMTP): its name, port and
+            security (usually 587 with STARTTLS or 465 with SSL/TLS), a username and password if it needs them, and the sender
+            address. Save, then use <strong>Send test email</strong>; if it fails, the page says why (wrong password, untrusted
+            certificate, can't connect…). Turn on <strong>Send email notifications</strong> when the test works.</p>
+          <ul>
+            <li><strong>To administrators:</strong> a new request is waiting. They go to the addresses you list, or to every
+              administrator's own email address if you leave the list blank.</li>
+            <li><strong>To the person who requested:</strong> their certificate is ready, their request was rejected (with your
+              reason), or their certificate was revoked. The address comes from their account, or from the request.</li>
+            <li><strong>Expiry reminders:</strong> sent to the owner at the days you choose (30 and 7 by default), checked every
+              hour, once per certificate per reminder, and not after it's been renewed or revoked. You can copy administrators.</li>
+          </ul>
+          <p class="mb-0">The SMTP password is stored encrypted and never shown again. Email settings aren't part of CA backups:
+            after a restore, enter them again. Failed emails appear on the page and in the activity log.</p>
         </section>
 
         <section id="activity" class="cl-guide-section">
