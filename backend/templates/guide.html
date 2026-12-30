@@ -50,6 +50,8 @@
             <li><a href="#revoke">Revoking</a></li>
             <li><a href="#users">Managing users</a></li>
             <li><a href="#backup">Backing up the CA</a></li>
+            <li><a href="#activity">Activity log</a></li>
+            <li><a href="#lockout">If no administrator can sign in</a></li>
             <li><a href="#security">Good practice</a></li>
             {% endif %}
           </ol>
@@ -186,6 +188,10 @@
           <ul class="cl-guide-list">
             <li><strong>Change password:</strong> open the menu with your name (top right) → <a href="/account/password">Change password</a>.
               Your other sessions are signed out.</li>
+            <li><strong>Two-factor sign-in:</strong> menu → <a href="/account/2fa">Two-factor sign-in</a>. Scan the QR code with an
+              authenticator app (Microsoft or Google Authenticator, or a password manager), enter the code it shows, and save the
+              8 recovery codes somewhere safe. From then on you enter a code from the app after your password.
+              Lost your phone? Use a recovery code, then set two-factor up again on the new phone.</li>
             <li><strong>Sign out</strong> from the same menu. Sessions end by themselves after 8 hours.</li>
             <li>You only ever see your own requests and certificates.</li>
           </ul>
@@ -263,6 +269,9 @@
               (<strong>User</strong> or <strong>Administrator</strong>). Pass on the temporary password privately; it's shown once.</li>
             <li><strong>Edit</strong> changes details or role. Changes apply at once, even to someone already signed in.</li>
             <li><strong>Reset password</strong> issues a new temporary password and signs the person out.</li>
+            <li><strong>Reset two-factor</strong> (<i class="bi bi-phone-flip" aria-label="phone icon"></i>, shown for people with
+              <span class="badge cl-2fa-badge ms-0">2FA</span>) is for someone who lost their phone <em>and</em> their recovery codes.
+              They then sign in with their password alone until they set it up again.</li>
             <li><strong>Disable</strong> blocks sign-in; <strong>Delete</strong> removes the account. Neither affects certificates already
               issued: revoke those separately.</li>
             <li>For safety, nobody can disable, demote or delete their own account, and the last active administrator can't be removed.</li>
@@ -282,11 +291,29 @@
             backup</strong> on the CA setup page.</p>
         </section>
 
+        <section id="activity" class="cl-guide-section">
+          <h2><span class="cl-guide-num"><i class="bi bi-clock-history"></i></span>Activity log</h2>
+          <p><a href="/admin/activity">Authority → Activity log</a> records who did what, when and from which IP address:
+            sign-ins and failed attempts, requests, signing, rejecting, revoking and deleting certificates, account changes,
+            two-factor changes, and CA backups and restores. Each certificate's page also shows its own history.</p>
+          <p class="mb-0">Entries can't be edited or deleted from CertLedger, and they are included in CA backups.</p>
+        </section>
+
+        <section id="lockout" class="cl-guide-section">
+          <h2><span class="cl-guide-num"><i class="bi bi-terminal"></i></span>If no administrator can sign in</h2>
+          <p>Someone with shell access to the server can reset an account (each use is recorded in the activity log):</p>
+          <pre class="cl-guide-code"><code>docker exec -it certledger-backend python -m app.console reset-2fa admin
+docker exec -it certledger-backend python -m app.console reset-password admin</code></pre>
+          <p class="mb-0"><code>reset-password</code> prints a temporary password that must be changed at the next sign-in.</p>
+        </section>
+
         <section id="security" class="cl-guide-section">
           <h2><span class="cl-guide-num"><i class="bi bi-shield-lock"></i></span>Good practice</h2>
           <ul class="cl-guide-list">
             <li>Change the <code>admin</code> password after the first sign-in; the one in <code>.env</code> is only the initial password.</li>
-            <li>Give the Administrator role to as few people as possible, and use a personal admin account rather than sharing one.</li>
+            <li>Give the Administrator role to as few people as possible, and use a personal admin account rather than sharing one,
+              so the activity log shows who did what.</li>
+            <li>Turn on <a href="/account/2fa">two-factor sign-in</a> for every administrator account.</li>
             <li>Prefer short validity (90 days to 1 year) and renew; revoke promptly when a key may be exposed or a person leaves.</li>
             <li>Anyone with the CA backup file <em>and</em> its passphrase can issue trusted certificates: keep them apart.</li>
           </ul>

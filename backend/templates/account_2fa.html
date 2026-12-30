@@ -1,0 +1,157 @@
+{% extends "admin/base_admin.html" if request.state.user and request.state.user.is_admin else "base.html" %}
+{% block title %}Two-factor sign-in{% endblock %}
+{% set active = 'account' %}
+{% block breadcrumb %}<li class="breadcrumb-item active">Two-factor sign-in</li>{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center">
+  <div class="col-md-9 col-lg-7 col-xl-6">
+    <h2 class="fw-bold mb-1"><i class="bi bi-phone-vibrate text-primary me-2" aria-hidden="true"></i>Two-factor sign-in</h2>
+    <p class="text-muted mb-4">After your password, CertLedger also asks for a code from an authenticator app on your phone,
+      so a stolen password alone can't be used to sign in as you.</p>
+
+    {% if error %}
+    <div class="alert alert-danger border-0 shadow-sm" role="alert">
+      <i class="bi bi-exclamation-triangle-fill me-2" aria-hidden="true"></i>{{ error }}
+    </div>
+    {% endif %}
+
+    {% if state == 'off' %}
+    <div class="card shadow-sm border-0">
+      <div class="card-body p-4">
+        <div class="d-flex align-items-center gap-2 mb-3">
+          <span class="badge rounded-pill text-bg-secondary cl-2fa-state"><i class="bi bi-shield me-1" aria-hidden="true"></i>Off</span>
+          {% if user.is_admin %}<span class="small text-warning-emphasis"><i class="bi bi-exclamation-triangle me-1" aria-hidden="true"></i>Recommended for administrators</span>{% endif %}
+        </div>
+        <p class="mb-2">You'll need an authenticator app on your phone, for example:</p>
+        <ul class="mb-4">
+          <li>Microsoft Authenticator or Google Authenticator</li>
+          <li>a password manager with one-time codes (1Password, Bitwarden, KeePassXC)</li>
+        </ul>
+        <form method="post" action="/account/2fa/start">
+          <button type="submit" class="btn btn-primary px-4"><i class="bi bi-qr-code me-2" aria-hidden="true"></i>Set up two-factor sign-in</button>
+        </form>
+      </div>
+    </div>
+
+    {% elif state == 'setup' %}
+    <div class="card shadow-sm border-0">
+      <div class="card-body p-4">
+        <ol class="cl-steps cl-2fa-steps">
+          <li>
+            <strong>Scan this QR code</strong> with your authenticator app (in the app: <em>Add account</em> or <em>+</em>).
+            <div class="cl-2fa-qr-wrap">
+              <div class="cl-2fa-qr" role="img" aria-label="QR code to add CertLedger to your authenticator app">{{ qr_svg | safe }}</div>
+              <div class="small">
+                <p class="text-muted mb-1">Can't scan it? Enter this key instead (time-based):</p>
+                <code class="cl-2fa-secret" id="totpSecret">{{ secret }}</code>
+                <button type="button" class="btn btn-outline-secondary btn-sm mt-2" data-copy-target="totpSecret">
+                  <i class="bi bi-clipboard me-1" aria-hidden="true"></i>Copy key</button>
+              </div>
+            </div>
+          </li>
+          <li>
+            <strong>Enter the 6-digit code</strong> the app now shows for CertLedger.
+            <form method="post" action="/account/2fa/enable" class="mt-2 cl-2fa-codeform">
+              <label for="code" class="visually-hidden">6-digit code</label>
+              <input type="text" class="form-control cl-2fa-code" id="code" name="code" required maxlength="7"
+                     inputmode="numeric" autocomplete="one-time-code" pattern="[0-9 ]{6,7}" placeholder="123456" autofocus>
+              <button type="submit" class="btn btn-primary"><i class="bi bi-check2 me-1" aria-hidden="true"></i>Turn on</button>
+            </form>
+          </li>
+        </ol>
+        <form method="post" action="/account/2fa/cancel" class="mt-3">
+          <button type="submit" class="btn btn-link btn-sm px-0 text-muted">Cancel setup</button>
+        </form>
+      </div>
+    </div>
+
+    {% elif state == 'codes' %}
+    <div class="alert alert-success border-0 shadow-sm" role="status">
+      <i class="bi bi-check-circle-fill me-2" aria-hidden="true"></i>Two-factor sign-in is on.
+      Other sessions of your account were signed out.
+    </div>
+    <div class="card shadow-sm border-0">
+      <div class="card-body p-4">
+        <h3 class="h5 fw-bold"><i class="bi bi-key me-2 text-primary" aria-hidden="true"></i>Save your recovery codes</h3>
+        <p class="mb-3">If you lose your phone, each of these codes signs you in once instead of the app code.
+          <strong>They are shown only now.</strong> Keep them somewhere safe, away from your phone, like a password manager or a printed copy.</p>
+        <ul class="cl-recovery-codes" id="recoveryCodes">
+          {% for c in codes %}<li><code>{{ c }}</code></li>{% endfor %}
+        </ul>
+        <div class="d-flex flex-wrap gap-2 mt-3">
+          <button type="button" class="btn btn-outline-primary btn-sm" data-copy-target="recoveryCodes">
+            <i class="bi bi-clipboard me-1" aria-hidden="true"></i>Copy</button>
+          <a class="btn btn-outline-primary btn-sm" download="certledger-recovery-codes-{{ user.username }}.txt"
+             href="data:text/plain;charset=utf-8,{{ ('CertLedger recovery codes for ' ~ user.username ~ '\nEach code works once.\n\n' ~ codes | join('\n') ~ '\n') | urlencode }}">
+            <i class="bi bi-download me-1" aria-hidden="true"></i>Download .txt</a>
+        </div>
+        <hr>
+        <a href="/account/2fa" class="btn btn-primary"><i class="bi bi-check2 me-1" aria-hidden="true"></i>I've saved them</a>
+      </div>
+    </div>
+
+    {% else %}
+    <div class="card shadow-sm border-0 mb-4">
+      <div class="card-body p-4">
+        <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+          <span class="badge rounded-pill text-bg-success cl-2fa-state"><i class="bi bi-shield-check me-1" aria-hidden="true"></i>On</span>
+          <span class="small text-muted">since {{ user.totp_enabled_at.strftime('%Y-%m-%d') }}</span>
+        </div>
+        <p class="mb-0">Recovery codes left: <strong>{{ recovery_left }}</strong> of 8.
+          {% if recovery_left <= 2 %}<span class="text-danger">Make new ones soon.</span>{% endif %}</p>
+      </div>
+    </div>
+
+    <div class="card shadow-sm border-0 mb-4">
+      <div class="card-body p-4">
+        <h3 class="h6 fw-bold mb-1">New recovery codes</h3>
+        <p class="small text-muted">Makes 8 new codes. The old ones stop working.</p>
+        <form method="post" action="/account/2fa/recovery" class="cl-2fa-codeform">
+          <label for="codeNew" class="visually-hidden">Current 6-digit code</label>
+          <input type="text" class="form-control cl-2fa-code" id="codeNew" name="code" required maxlength="7"
+                 inputmode="numeric" autocomplete="one-time-code" placeholder="App code">
+          <button type="submit" class="btn btn-outline-primary">Make new codes</button>
+        </form>
+      </div>
+    </div>
+
+    <div class="card shadow-sm border-0 border-start border-danger border-3">
+      <div class="card-body p-4">
+        <h3 class="h6 fw-bold mb-1">Turn off two-factor sign-in</h3>
+        <p class="small text-muted">Your password alone will be enough to sign in.</p>
+        <form method="post" action="/account/2fa/disable" class="row g-2 align-items-end">
+          <input type="text" name="username" value="{{ user.username }}" autocomplete="username" hidden>
+          <div class="col-sm-6">
+            <label class="form-label small fw-semibold" for="pwOff">Password</label>
+            <input type="password" class="form-control" id="pwOff" name="password" required autocomplete="current-password">
+          </div>
+          <div class="col-sm-3">
+            <label class="form-label small fw-semibold" for="codeOff">App code</label>
+            <input type="text" class="form-control" id="codeOff" name="code" required maxlength="7" inputmode="numeric" autocomplete="one-time-code">
+          </div>
+          <div class="col-sm-3">
+            <button type="submit" class="btn btn-outline-danger w-100">Turn off</button>
+          </div>
+        </form>
+      </div>
+    </div>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  document.querySelectorAll('[data-copy-target]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const el = document.getElementById(btn.dataset.copyTarget);
+      const text = el.tagName === 'UL' ? [...el.querySelectorAll('code')].map((c) => c.textContent).join('\n') : el.textContent.replace(/\s/g, '');
+      try { await navigator.clipboard.writeText(text); } catch (e) { return; }
+      const label = btn.innerHTML;
+      btn.innerHTML = '<i class="bi bi-check2 me-1" aria-hidden="true"></i>Copied';
+      setTimeout(() => { btn.innerHTML = label; }, 1500);
+    });
+  });
+</script>
+{% endblock %}

@@ -94,6 +94,7 @@
             {% if st == 'disabled' %}<span class="badge bg-secondary">DISABLED</span>
             {% elif st == 'invited' %}<span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle" title="Has not yet replaced the temporary password">INVITED</span>
             {% else %}<span class="badge bg-success">ACTIVE</span>{% endif %}
+            {% if u.has_2fa %}<span class="badge cl-2fa-badge" title="Signs in with a password and an authenticator code"><i class="bi bi-phone me-1" aria-hidden="true"></i>2FA</span>{% endif %}
           </td>
           <td class="text-center small">{{ cert_counts.get(u.id, 0) }}</td>
           <td class="small text-muted text-nowrap">{{ u.created_at.strftime('%Y-%m-%d') if u.created_at else '—' }}</td>
@@ -109,6 +110,14 @@
                 <i class="bi bi-key"></i>
               </button>
             </form>
+            {% if u.has_2fa %}
+            <form method="post" action="/admin/users/{{ u.id }}/reset-2fa" class="d-inline">
+              <button type="button" class="btn btn-sm btn-outline-secondary" title="Reset two-factor sign-in" aria-label="Reset two-factor sign-in for {{ u.name }}"
+                      data-confirm-msg="Turn off two-factor sign-in for {{ u.name }}? Do this only if they lost their phone and recovery codes. They are signed out, and sign in with their password alone until they set it up again." data-confirm-type="warning">
+                <i class="bi bi-phone-flip"></i>
+              </button>
+            </form>
+            {% endif %}
             <form method="post" action="/admin/users/{{ u.id }}/toggle" class="d-inline">
               {% if u.is_active %}
               <button type="button" class="btn btn-sm btn-outline-warning" title="Disable" aria-label="Disable {{ u.name }}"

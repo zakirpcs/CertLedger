@@ -45,6 +45,28 @@ def token_matches(loaded, user) -> bool:
     return user.session_epoch == epoch and hmac.compare_digest(tag, _hash_tag(user.password_hash))
 
 
+# Between the password and the two-factor code: proves the password was right
+# for this account, for a few minutes. Not a session: it opens nothing else.
+_mfa_serializer = URLSafeTimedSerializer(SECRET_KEY, salt="certledger-mfa-pending")
+MFA_COOKIE = "cl_mfa"
+MFA_MAX_AGE = 300
+
+
+def create_mfa_token(user, next_url: str) -> str:
+    return _mfa_serializer.dumps({"uid": user.id, "ep": user.session_epoch, "h": _hash_tag(user.password_hash), "next": next_url})
+
+
+def load_mfa_token(token: str | None):
+    """(user_id, epoch, hash_tag, next) if valid and unexpired, else None."""
+    if not token:
+        return None
+    try:
+        data = _mfa_serializer.loads(token, max_age=MFA_MAX_AGE)
+        return int(data["uid"]), int(data["ep"]), str(data["h"]), str(data.get("next") or "")
+    except (BadSignature, SignatureExpired, KeyError, TypeError, ValueError):
+        return None
+
+
 # --- Portal user passwords: scrypt (memory-hard, Python standard library) ---
 _SCRYPT_N, _SCRYPT_R, _SCRYPT_P = 2 ** 14, 8, 1
 MIN_PASSWORD_LENGTH = 10

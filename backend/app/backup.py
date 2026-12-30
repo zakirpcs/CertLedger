@@ -27,14 +27,14 @@ from sqlalchemy.orm import Session
 
 from .ca_ops import CA_DIR, CA_CERT_PATH, CA_KEY_PATH, CA_SERIAL_PATH, ca_exists
 from .auth import USERNAME_RE
-from .models import CertificateRequest, User
+from .models import AuditEvent, CertificateRequest, User
 
 FORMAT = "certledger-backup/1"
 PBKDF2_ITERATIONS = 600_000
 MIN_PASSPHRASE = 12
 STATE_PATH = os.path.join(CA_DIR, "backup-state.json")
-# Parents before children (certificate_requests.user_id → users.id).
-TABLES = (User, CertificateRequest)
+# Parents before children (certificate_requests.user_id, audit_events.actor_id → users.id).
+TABLES = (User, CertificateRequest, AuditEvent)
 _CA_FILES = {"ca/ca.crt": CA_CERT_PATH, "ca/ca.key": CA_KEY_PATH, "ca/serial": CA_SERIAL_PATH}
 _MAX_MEMBER = 256 * 1024 * 1024
 _MAGIC = b"Salted__"
@@ -253,6 +253,11 @@ def restore(db: Session, backup: dict) -> dict:
         db.query(User).delete()
         for model in TABLES:
             rows = users if model is User else _import_rows(model, backup["data"].get(model.__tablename__, []))
+            if model is AuditEvent:
+                # This installation's own few events (its first sign-ins) stay;
+                # the backup's events get new ids after them. The log is shown by time.
+                for row in rows:
+                    row.pop("id", None)
             if rows:
                 db.execute(model.__table__.insert(), rows)
             table = model.__tablename__

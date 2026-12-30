@@ -17,6 +17,8 @@ Built with **FastAPI + PostgreSQL + Bootstrap 5**, deployed as a 4-service Docke
 
 - **One sign-in page for everyone** — users and administrators sign in at `/login` with their **username or email**; the account's role (User or Administrator) decides what they can do. Administrators are ordinary accounts in the **Users** list, so there can be several; the last active administrator can't be disabled, demoted or deleted, and nobody can disable or delete their own account.
 - **Private, sign-in-only portal** — an administrator creates each account (no self sign-up). Users sign in to generate a CSR in-browser, submit it, and see **only their own** requests and certificates under **My Certificates**. Temporary passwords must be replaced at first sign-in; administrators can disable accounts, change roles or reset passwords at any time.
+- **Two-factor sign-in** — any account can add a code from an authenticator app (TOTP: Microsoft/Google Authenticator, 1Password, Bitwarden…) under *Two-factor sign-in* in the account menu, with 8 one-time recovery codes. The Dashboard reminds administrators who haven't turned it on, and warns while the first `admin` account still uses the initial password from `.env`. Administrators can reset another person's two-factor sign-in; if nobody can sign in, `docker exec -it certledger-backend python -m app.console reset-2fa|reset-password <username>` resets an account from the server.
+- **Activity log** — Authority → Activity log records who did what, when and from which IP: sign-ins and failed attempts, requests, signing, rejection, revocation and deletion, account and role changes, two-factor changes, and CA backups and restores. Each certificate's page shows its own history. The log can't be edited from the app and is included in CA backups.
 - **Admin review workflow** — dashboard with live stats, pending-request queue, sign / reject / revoke actions, and a full certificate ledger.
 - **Certificate lifecycle** — issue signed certificates, revoke with a reason, and publish a Certificate Revocation List (CRL).
 - **mTLS ready** — every certificate has a type: **Server**, **Client** or **Server + Client**, with the matching key usages (`serverAuth` / `clientAuth`). Requesters pick the type, admins can change it at signing, and server types must name a DNS name or IP.
@@ -122,7 +124,8 @@ Environment variables (see `.env.example`):
 5. **Issue Certificate** — create a server or client certificate and sign it at once, for people and services that don't request their own; optionally link it to a user's account.
 6. **Users** — create portal accounts (with a generated or chosen temporary password), disable/enable them, reset passwords, delete them. Deleting an account keeps its certificates in the ledger.
 7. **CA Backup** — download an encrypted backup; keep the file and its passphrase off the server, in separate places.
-8. **CA Information** — view CA details, download the CA certificate (`/ca.crt`) and the CRL (`/crl.pem`, `/crl.der`).
+8. **Activity log** — see who signed, rejected or revoked what, account changes, and sign-ins, with search and filters.
+9. **CA Information** — view CA details, download the CA certificate (`/ca.crt`) and the CRL (`/crl.pem`, `/crl.der`).
 
 ---
 
@@ -168,7 +171,8 @@ Reviewed against the **OWASP Top 10**. Protections in place:
 - **HTTPS everywhere** — HTTP is 301-redirected to HTTPS; **HSTS** enforces it. The only exceptions are the public, signed `/ca.crt`, `/crl.pem` and `/crl.der` (GET only), which revocation checkers must be able to fetch without TLS. Self-signed by default — front it with a real certificate in production.
 - **Hardened headers** — a restrictive **Content-Security-Policy** (`default-src 'self'`, no external origins, `object-src 'none'`, `frame-ancestors 'self'`), plus `X-Frame-Options`, `X-Content-Type-Options`, and `Referrer-Policy`.
 - **Session cookies** are `HttpOnly`, `Secure`, and `SameSite=Lax` (the last mitigates CSRF on state-changing admin actions). Sessions are signed with `SECRET_KEY` and expire after 8 hours.
-- **Login brute-force throttling** — admin: 5 failed attempts per IP within 5 minutes. Portal: 5 per account and 20 per IP within 5 minutes (so one office NAT doesn't lock everyone out). The client IP is taken from nginx's `X-Real-IP`, which clients can't forge. Passwords are compared in constant time.
+- **Two-factor sign-in (TOTP, RFC 6238)** — the session starts only after the code; between the two steps a signed 5-minute cookie (scoped to `/login`) proves the password was right. Each code is accepted once, wrong codes are throttled (5 per account per 5 minutes), and recovery codes are stored as SHA-256 hashes. Turning it on signs out the account's other sessions.
+- **Login brute-force throttling** — 5 failed attempts per account and 20 per IP within 5 minutes (so one office NAT doesn't lock everyone out). The client IP is taken from nginx's `X-Real-IP`, which clients can't forge. Passwords are compared in constant time.
 - **Accounts** — passwords are hashed with **scrypt**; unknown usernames take as long as wrong passwords and get the same answer. Admin rights come from the account's role, read from the database on every request, so promoting, demoting or disabling someone takes effect at once. Sessions are bound to the account's password: changing or resetting a password, or disabling an account, signs out its other sessions.
 - **Per-user data** — users can open and download only their own requests; ownership is checked on every page and download. Only `/ca.crt`, `/crl.pem` and `/crl.der` are public.
 - **Fail-closed configuration** — the app refuses to start if `SECRET_KEY` or `ADMIN_PASSWORD` is unset or left at an insecure default.
@@ -177,7 +181,7 @@ Reviewed against the **OWASP Top 10**. Protections in place:
 - **Private keys never reach the server** — keys made on the generator and Issue pages, and `.p12` bundles, are produced in the browser. The direct-issue API also refuses cross-origin requests.
 - Deleting a revoked certificate removes its serial from the CRL, which is why deletion is blocked until the certificate has expired.
 
-> Note: the admin panel is a single shared password (no per-user accounts) and issued certificates carry the SANs requested in the CSR — always review request details before signing.
+> Note: issued certificates carry the SANs requested in the CSR — always review request details before signing.
 
 ---
 

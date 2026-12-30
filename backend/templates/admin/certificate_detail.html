@@ -334,6 +334,24 @@
     </div>
     {% endif %}
 
+    {% if history %}
+    <div class="card border-0 shadow-sm mb-4">
+      <div class="card-header bg-transparent fw-semibold border-bottom py-3">
+        <i class="bi bi-clock-history me-2" aria-hidden="true"></i>History
+      </div>
+      <div class="card-body">
+        <ol class="cl-history">
+          {% for e in history %}
+          <li>
+            <span class="cl-history-when"><time datetime="{{ e.at.isoformat() }}Z">{{ e.at.strftime('%Y-%m-%d %H:%M') }}</time> UTC</span>
+            <span><strong>{{ e.actor or 'someone' }}</strong>: {{ e.summary }}</span>
+          </li>
+          {% endfor %}
+        </ol>
+      </div>
+    </div>
+    {% endif %}
+
     <!-- Raw CSR -->
     <div class="card border-0 shadow-sm">
       <div class="card-header bg-transparent fw-semibold border-bottom py-3">

@@ -7,6 +7,26 @@
 {% endblock %}
 
 {% block content %}
+{% if initial_password_admin %}
+<div class="alert alert-danger border-0 shadow-sm d-flex flex-wrap flex-md-nowrap align-items-center gap-3 cl-banner mb-4" role="alert">
+  <i class="bi bi-key fs-4" aria-hidden="true"></i>
+  <div class="flex-grow-1"><strong>The {{ initial_password_admin.username }} account still uses the initial password from the .env file.</strong>
+    Anyone who can read that file can sign in as an administrator.</div>
+  {% if initial_password_admin.id == request.state.user.id %}
+  <a href="/account/password" class="btn btn-danger btn-sm text-nowrap">Change password</a>
+  {% else %}
+  <a href="/admin/users?q={{ initial_password_admin.username }}" class="btn btn-outline-danger btn-sm text-nowrap">Reset it</a>
+  {% endif %}
+</div>
+{% endif %}
+{% if needs_2fa %}
+<div class="alert alert-info border-0 shadow-sm d-flex flex-wrap flex-md-nowrap align-items-center gap-3 cl-banner mb-4" role="status">
+  <i class="bi bi-phone-vibrate fs-4" aria-hidden="true"></i>
+  <div class="flex-grow-1"><strong>Turn on two-factor sign-in.</strong>
+    Your account can issue certificates that your machines trust: protect it with a code from your phone as well as your password.</div>
+  <a href="/account/2fa" class="btn btn-primary btn-sm text-nowrap">Set it up</a>
+</div>
+{% endif %}
 {% if not backup.last_backup_at %}
 <div class="alert alert-warning border-0 shadow-sm d-flex flex-wrap flex-md-nowrap align-items-center gap-3 cl-banner mb-4" role="alert">
   <i class="bi bi-shield-exclamation fs-4"></i>

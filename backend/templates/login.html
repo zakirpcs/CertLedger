@@ -40,6 +40,39 @@
         <span class="cl-login-wordmark">CertLedger</span>
       </div>
 
+      {% if step == '2fa' %}
+      <h2 class="cl-login-title">Two-factor sign-in</h2>
+      <p class="cl-login-sub">Signing in as <strong>{{ account.username }}</strong>. Open your authenticator app and enter the 6-digit code for CertLedger.</p>
+
+      {% if error %}
+      <div class="cl-login-alert cl-login-alert-error" role="alert" id="loginError">
+        <i class="bi bi-exclamation-circle-fill" aria-hidden="true"></i><span>{{ error }}</span>
+      </div>
+      {% endif %}
+
+      <form method="post" action="/login/verify" id="codeForm" novalidate>
+        <div class="cl-field">
+          <label for="code" class="cl-label" id="codeLabel">Authentication code</label>
+          <div class="cl-input-wrap">
+            <i class="bi bi-phone cl-input-icon" aria-hidden="true" id="codeIcon"></i>
+            <input type="text" id="code" name="code" class="cl-input cl-input-code" required maxlength="32"
+                   inputmode="numeric" autocomplete="one-time-code" autocapitalize="none" autocorrect="off" spellcheck="false"
+                   placeholder="123 456" aria-describedby="codeHint{% if error %} loginError{% endif %}" autofocus>
+          </div>
+          <p class="cl-field-hint" id="codeHint">The code changes every 30 seconds.</p>
+        </div>
+
+        <button type="submit" class="cl-btn-primary" id="loginBtn">
+          <span class="cl-btn-label">Verify</span>
+          <span class="spinner-border spinner-border-sm d-none" aria-hidden="true"></span>
+        </button>
+      </form>
+
+      <div class="cl-login-help">
+        <p class="mb-2"><button type="button" class="cl-linkbtn" id="useRecovery" aria-controls="code">Lost your phone? Use a recovery code</button></p>
+        <p class="mb-0"><a href="/login">Sign in as someone else</a></p>
+      </div>
+      {% else %}
       <h2 class="cl-login-title">Sign in</h2>
       <p class="cl-login-sub">Use your CertLedger username or email address.</p>
 
@@ -84,9 +117,13 @@
         </button>
       </form>
 
+      {% endif %}
+
+      {% if step != '2fa' %}
       <div class="cl-login-help">
         <p class="mb-0">Accounts are created by your CA administrator. Forgot your password? Ask them to reset it.</p>
       </div>
+      {% endif %}
 
       {% if ca_ready %}
       <nav class="cl-login-links" aria-label="Public downloads">
@@ -98,6 +135,47 @@
   </section>
 </main>
 
+{% if step == '2fa' %}
+<script>
+  (function () {
+    const code = document.getElementById('code');
+    const toggle = document.getElementById('useRecovery');
+    let recovery = false;
+    toggle.addEventListener('click', () => {
+      recovery = !recovery;
+      code.value = '';
+      code.inputMode = recovery ? 'text' : 'numeric';
+      code.autocomplete = recovery ? 'off' : 'one-time-code';
+      code.placeholder = recovery ? 'abcde-12345' : '123 456';
+      document.getElementById('codeLabel').textContent = recovery ? 'Recovery code' : 'Authentication code';
+      document.getElementById('codeHint').textContent = recovery
+        ? 'One of the codes you saved when you turned on two-factor sign-in. Each works once.'
+        : 'The code changes every 30 seconds.';
+      document.getElementById('codeIcon').className = 'bi ' + (recovery ? 'bi-key' : 'bi-phone') + ' cl-input-icon';
+      toggle.textContent = recovery ? 'Use your authenticator app instead' : 'Lost your phone? Use a recovery code';
+      code.focus();
+    });
+    const form = document.getElementById('codeForm');
+    const btn = document.getElementById('loginBtn');
+    form.addEventListener('submit', (e) => {
+      if (!code.value.trim()) { e.preventDefault(); code.setAttribute('aria-invalid', 'true'); code.focus(); return; }
+      btn.disabled = true;
+      btn.setAttribute('aria-busy', 'true');
+      btn.querySelector('.cl-btn-label').textContent = 'Verifying…';
+      btn.querySelector('.spinner-border').classList.remove('d-none');
+    });
+    // Submit as soon as six digits are in (typed or pasted).
+    code.addEventListener('input', () => {
+      if (!recovery && code.value.replace(/\D/g, '').length === 6 && /^[\d ]+$/.test(code.value)) form.requestSubmit();
+    });
+    window.addEventListener('pageshow', () => {
+      btn.disabled = false; btn.removeAttribute('aria-busy');
+      btn.querySelector('.cl-btn-label').textContent = 'Verify';
+      btn.querySelector('.spinner-border').classList.add('d-none');
+    });
+  })();
+</script>
+{% else %}
 <script>
   (function () {
     const pw = document.getElementById('password');
@@ -133,5 +211,6 @@
     });
   })();
 </script>
+{% endif %}
 </body>
 </html>

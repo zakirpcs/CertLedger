@@ -33,10 +33,35 @@ class User(Base):
     session_epoch = Column(Integer, nullable=False, default=0, server_default="0")
     created_at = Column(DateTime, server_default=func.now())
     last_login_at = Column(DateTime)
+    # Two-factor sign-in (TOTP, RFC 6238). totp_secret is set when setup starts;
+    # it counts only once totp_enabled_at is set (the first code was confirmed).
+    totp_secret = Column(String(64))
+    totp_enabled_at = Column(DateTime)
+    totp_last_step = Column(Integer)          # last accepted 30-second step: a code works once
+    recovery_codes = Column(Text)             # JSON list of SHA-256 hashes of unused codes
 
     @property
     def is_admin(self) -> bool:
         return self.role == "admin"
+
+    @property
+    def has_2fa(self) -> bool:
+        return self.totp_enabled_at is not None and bool(self.totp_secret)
+
+
+class AuditEvent(Base):
+    """Append-only record of who did what. Nothing in the app edits or deletes it."""
+    __tablename__ = "audit_events"
+
+    id = Column(Integer, primary_key=True, index=True)
+    at = Column(DateTime, nullable=False, server_default=func.now(), index=True)
+    actor_id = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), index=True)
+    actor = Column(String(64))                # username at the time (kept if the account is deleted)
+    ip = Column(String(64))
+    action = Column(String(64), nullable=False, index=True)   # e.g. certificate.revoked
+    target = Column(String(255))              # what it was done to, readable
+    target_url = Column(String(255))          # where to see it, if anywhere
+    summary = Column(Text, nullable=False)
 
 
 class CertificateRequest(Base):

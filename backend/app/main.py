@@ -75,6 +75,10 @@ def _migrate() -> None:
             conn.execute(text("CREATE UNIQUE INDEX IF NOT EXISTS ix_users_username ON users (username)"))
         if not users["email"]["nullable"]:
             conn.execute(text("ALTER TABLE users ALTER COLUMN email DROP NOT NULL"))
+        for name, ddl in (("totp_secret", "VARCHAR(64)"), ("totp_enabled_at", "TIMESTAMP"),
+                          ("totp_last_step", "INTEGER"), ("recovery_codes", "TEXT")):
+            if name not in users:
+                conn.execute(text(f"ALTER TABLE users ADD COLUMN {name} {ddl}"))
 
 
 def _ensure_admin() -> None:

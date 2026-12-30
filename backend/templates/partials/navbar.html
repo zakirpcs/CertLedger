@@ -40,7 +40,7 @@
         <ul class="navbar-nav cl-navmenu me-auto">
         {% if area == 'admin' %}
           {% set in_certs = active in ('pending', 'certificates', 'issue') %}
-          {% set in_ca = active in ('ca_info', 'backup') %}
+          {% set in_ca = active in ('ca_info', 'backup', 'activity') %}
           <li class="nav-item">
             <a class="nav-link cl-navlink {{ 'active' if active == 'dashboard' }}" href="/admin/dashboard" {% if active == 'dashboard' %}aria-current="page"{% endif %}>
               <i class="bi bi-speedometer2" aria-hidden="true"></i>Dashboard</a>
@@ -69,6 +69,8 @@
             <ul class="dropdown-menu cl-menu">
               {{ item('/admin/ca-info', 'bi-award-fill', 'CA information', 'Certificate, fingerprints, validity', active == 'ca_info') }}
               {{ item('/admin/backup', 'bi-safe', 'CA backup', 'Encrypted backup and restore', active == 'backup') }}
+              <li><hr class="dropdown-divider"></li>
+              {{ item('/admin/activity', 'bi-clock-history', 'Activity log', 'Who did what, and when', active == 'activity') }}
             </ul>
           </li>
           {% set in_help = path in ('/guide', '/mtls', '/trust') %}
@@ -137,6 +139,7 @@
               </li>
               <li><hr class="dropdown-divider"></li>
               {{ item('/account/password', 'bi-key', 'Change password', '', path == '/account/password') }}
+              {{ item('/account/2fa', 'bi-phone-vibrate', 'Two-factor sign-in', 'On' if me.has_2fa else 'Off', path == '/account/2fa') }}
               {% if me.is_admin %}
                 {% if area == 'admin' %}
                 {{ item('/', 'bi-house', 'User portal', 'Request certificates for yourself') }}

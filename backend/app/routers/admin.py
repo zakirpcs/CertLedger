@@ -10,11 +10,13 @@ from sqlalchemy.orm import Session
 from sqlalchemy import func
 
 from ..database import get_db
-from ..models import CertificateRequest, CertStatus, User
+from ..models import CertificateRequest, CertStatus, User, AuditEvent
 from .. import backup as ca_backup
+from .. import audit
 from ..ca_ops import (ca_exists, init_ca, sign_csr, get_ca_info, generate_crl, parse_csr,
                       check_cert_type, CA_CERT_PATH, CERT_TYPES, DEFAULT_CERT_TYPE)
-from ..auth import USER_COOKIE, hash_password, password_problem, username_problem, generate_password
+from ..auth import (USER_COOKIE, ADMIN_PASSWORD, hash_password, verify_password, password_problem, username_problem,
+                    generate_password)
 from ..portal import require_admin
 
 router = APIRouter(prefix="/admin")
@@ -31,15 +33,7 @@ REVOCATION_REASONS = [
 ]
 
 
-def _client_ip(request: Request) -> str:
-    # nginx sets X-Real-IP to the address it received the connection from
-    # ($remote_addr). X-Forwarded-For can't be used: its first entry is
-    # whatever the client chose to send, so it would let anyone dodge the
-    # sign-in throttle by varying it.
-    real_ip = request.headers.get("x-real-ip")
-    if real_ip:
-        return real_ip.strip()
-    return request.client.host if request.client else "unknown"
+_client_ip = audit.client_ip
 
 
 # --- Sign-in lives on the shared page (/login); these old addresses forward there ---
@@ -70,12 +64,15 @@ async def setup_ca(
     ca_org: str = Form(...),
     ca_country: str = Form(...),
     validity_days: int = Form(3650),
+    db: Session = Depends(get_db),
     _=Depends(require_admin),
 ):
     if ca_exists():
         return RedirectResponse("/admin/dashboard", status_code=302)
     try:
         init_ca(common_name=ca_cn, org=ca_org, country=ca_country, validity_days=validity_days)
+        audit.record(db, "ca.created", f"Created the CA \"{ca_cn}\" ({ca_org}, {ca_country}), valid {validity_days} days",
+                     request=request, target=ca_cn, target_url="/admin/ca-info")
         return RedirectResponse("/admin/dashboard", status_code=302)
     except Exception as e:
         return templates.TemplateResponse("admin/setup.html", {
@@ -95,6 +92,7 @@ async def restore_ca(
 ):
     if ca_exists():
         return RedirectResponse("/admin/dashboard", status_code=302)
+    who = request.state.user.username       # this account is replaced by the backup's accounts
     try:
         blob = await backup_file.read()
         manifest = ca_backup.restore(db, ca_backup.read_backup(blob, passphrase))
@@ -102,6 +100,9 @@ async def restore_ca(
         return templates.TemplateResponse("admin/setup.html", {"request": request, "error": None, "restore_error": str(e)},
                                           status_code=400)
     ca_backup.record_backup(manifest)   # the restored state is exactly what this backup holds
+    audit.record(db, "ca.restored", "Restored the CA and its records from a backup made "
+                 + (manifest.get("created_at") or "?")[:16].replace("T", " ") + " UTC",
+                 request=request, actor_name=who, target=manifest.get("ca_subject"), target_url="/admin/ca-info")
     # The accounts are now the backup's: everyone signs in again with one of them.
     response = RedirectResponse("/login?notice=restored", status_code=302)
     response.delete_cookie(USER_COOKIE, httponly=True, secure=True, samesite="lax")
@@ -109,6 +110,22 @@ async def restore_ca(
 
 
 # --- Dashboard ---
+
+_initial_password_checked: dict[str, bool] = {}     # password hash → still the .env password?
+
+
+def _admin_with_initial_password(db: Session) -> User | None:
+    """The first administrator, if it still signs in with ADMIN_PASSWORD from .env.
+    Checked once per password hash (scrypt is deliberately slow)."""
+    admin = db.query(User).filter(User.role == "admin", User.is_active.is_(True)).order_by(User.id).first()
+    if not admin or not ADMIN_PASSWORD:
+        return None
+    key = admin.password_hash
+    if key not in _initial_password_checked:
+        _initial_password_checked.clear()
+        _initial_password_checked[key] = verify_password(ADMIN_PASSWORD, key)
+    return admin if _initial_password_checked[key] else None
+
 
 @router.get("/dashboard", response_class=HTMLResponse)
 async def dashboard(
@@ -148,8 +165,11 @@ async def dashboard(
 
     ca_info = get_ca_info()
 
+    me = request.state.user
     return templates.TemplateResponse("admin/dashboard.html", {
         "request": request,
+        "initial_password_admin": _admin_with_initial_password(db),
+        "needs_2fa": not me.has_2fa,
         "backup": ca_backup.backup_status(db),
         "counts": counts,
         "expiring_soon": expiring_soon,
@@ -285,6 +305,8 @@ async def certificate_detail(
         "sans": sans,
         "revocation_reasons": REVOCATION_REASONS,
         "now_naive": datetime.datetime.utcnow(),
+        "history": db.query(AuditEvent).filter(AuditEvent.target_url == f"/admin/certificate/{cert_id}")
+                     .order_by(AuditEvent.at, AuditEvent.id).all(),
     })
 
 
@@ -332,6 +354,9 @@ async def sign_certificate(
     cert_req.status = CertStatus.ISSUED
     cert_req.admin_notes = admin_notes.strip() or cert_req.admin_notes
     db.commit()
+    audit.record(db, "certificate.signed",
+                 f"Signed a {chosen_type} certificate for {cert_req.common_name}, serial {cert_req.serial_number}",
+                 request=request, target=cert_req.common_name, target_url=f"/admin/certificate/{cert_id}")
 
     return RedirectResponse(f"/admin/certificate/{cert_id}", status_code=302)
 
@@ -358,6 +383,9 @@ async def reject_certificate(
     cert_req.reviewed_at = now
     cert_req.admin_notes = admin_notes.strip()
     db.commit()
+    audit.record(db, "certificate.rejected", f"Rejected the request for {cert_req.common_name}"
+                 + (f": {cert_req.admin_notes}" if cert_req.admin_notes else ""),
+                 request=request, target=cert_req.common_name, target_url=f"/admin/certificate/{cert_id}")
 
     return RedirectResponse(f"/admin/certificate/{cert_id}", status_code=302)
 
@@ -387,6 +415,9 @@ async def revoke_certificate(
     if admin_notes:
         cert_req.admin_notes = admin_notes.strip()
     db.commit()
+    audit.record(db, "certificate.revoked",
+                 f"Revoked {cert_req.common_name}, serial {cert_req.serial_number} (reason: {revocation_reason})",
+                 request=request, target=cert_req.common_name, target_url=f"/admin/certificate/{cert_id}")
 
     return RedirectResponse(f"/admin/certificate/{cert_id}", status_code=302)
 
@@ -421,8 +452,11 @@ async def delete_certificate(
             )
 
     status_value = getattr(cert_req.status, "value", cert_req.status)
+    cn, serial = cert_req.common_name, cert_req.serial_number
     db.delete(cert_req)
     db.commit()
+    audit.record(db, "certificate.deleted", f"Deleted the {status_value} record for {cn}"
+                 + (f", serial {serial}" if serial else ""), request=request, target=cn)
 
     # Pending records live on their own workflow page; everything else returns
     # to the unfiltered certificates list (no status pre-selected in the filter).
@@ -544,6 +578,10 @@ async def issue_certificate(request: Request, db: Session = Depends(get_db), _=D
     )
     db.add(cert_req)
     db.commit()
+    audit.record(db, "certificate.issued",
+                 f"Issued a {cert_type} certificate for {csr_info['common_name']} directly"
+                 + (f" to {name}" if name else "") + f", serial {serial}",
+                 request=request, target=csr_info["common_name"], target_url=f"/admin/certificate/{cert_req.id}")
     with open(CA_CERT_PATH) as f:
         ca_pem = f.read()
     return JSONResponse({
@@ -666,6 +704,8 @@ async def create_user(
                 password_hash=hash_password(temp), must_change_password=True)
     db.add(user)
     db.commit()
+    audit.record(db, "user.created", f"Created {ROLES[user.role].lower()} account {user.username} ({user.name})",
+                 request=request, target=user.username, target_url=f"/admin/users/{user.id}/edit")
     return templates.TemplateResponse("admin/user_created.html", {
         "request": request, "user": user, "roles": ROLES, "temp_password": temp if mode == "generate" else None,
     })
@@ -706,9 +746,15 @@ async def edit_user(
             errors["role"] = "This is the only active administrator. Make someone else an administrator first."
     if errors:
         return _user_form(request, form, errors, editing=user, status_code=400)
+    before = {"name": user.name, "username": user.username, "email": user.email or "",
+              "department": user.department or "", "role": user.role}
     user.name, user.username, user.email = form["name"], form["username"], form["email"] or None
     user.department, user.role = form["department"] or None, form["role"]
     db.commit()
+    changes = [f"{k} {before[k] or '(none)'} → {form[k] or '(none)'}" for k in before if (before[k] or "") != (form[k] or "")]
+    if changes:
+        audit.record(db, "user.updated", f"Edited {user.username}: " + "; ".join(changes),
+                     request=request, target=user.username, target_url=f"/admin/users/{user.id}/edit")
     return _users_page(request, db, notice=f"Saved changes to {user.name}.")
 
 
@@ -729,6 +775,9 @@ async def toggle_user(user_id: int, request: Request, db: Session = Depends(get_
     user.is_active = not user.is_active
     user.session_epoch += 1            # signs them out now when disabling
     db.commit()
+    audit.record(db, "user.enabled" if user.is_active else "user.disabled",
+                 f"{'Enabled' if user.is_active else 'Disabled'} {user.username}",
+                 request=request, target=user.username, target_url=f"/admin/users/{user.id}/edit")
     return _users_page(request, db, notice=f"{user.name} {'enabled' if user.is_active else 'disabled'}."
                        + ("" if user.is_active else " They are signed out and can't sign in."))
 
@@ -743,6 +792,8 @@ async def reset_user_password(user_id: int, request: Request, db: Session = Depe
     user.must_change_password = True
     user.session_epoch += 1
     db.commit()
+    audit.record(db, "user.password_reset", f"Reset the password of {user.username} (temporary password issued)",
+                 request=request, target=user.username, target_url=f"/admin/users/{user.id}/edit")
     return _users_page(request, db, notice=f"Password reset for {user.name}. Their other sessions are signed out.",
                        temp_password=password, temp_for=user)
 
@@ -752,13 +803,61 @@ async def delete_user(user_id: int, request: Request, db: Session = Depends(get_
     user = _get_user_or_404(db, user_id)
     if problem := _guard(db, user, me, "delete"):
         return _users_page(request, db, error=problem)
-    name = user.name
+    name, username = user.name, user.username
     # Their requests and certificates stay in the ledger (and on the CRL if
     # revoked); they are only unlinked from the account.
     db.query(CertificateRequest).filter(CertificateRequest.user_id == user.id).update({"user_id": None})
     db.delete(user)
     db.commit()
+    audit.record(db, "user.deleted", f"Deleted the account {username} ({name})", request=request, target=username)
     return _users_page(request, db, notice=f"Account for {name} deleted. Their certificates remain in the ledger.")
+
+
+@router.post("/users/{user_id}/reset-2fa", response_class=HTMLResponse)
+async def reset_user_2fa(user_id: int, request: Request, db: Session = Depends(get_db), me: User = Depends(require_admin)):
+    """For someone who lost their phone and their recovery codes."""
+    user = _get_user_or_404(db, user_id)
+    if user.id == me.id:
+        return _users_page(request, db, error="To change your own two-factor sign-in, use Two-factor sign-in in the menu.")
+    if not user.has_2fa:
+        return _users_page(request, db, error=f"{user.name} doesn't use two-factor sign-in.")
+    user.totp_secret = user.totp_enabled_at = user.totp_last_step = user.recovery_codes = None
+    user.session_epoch += 1
+    db.commit()
+    audit.record(db, "user.2fa_reset", f"Turned off two-factor sign-in for {user.username}",
+                 request=request, target=user.username, target_url=f"/admin/users/{user.id}/edit")
+    return _users_page(request, db, notice=f"Two-factor sign-in turned off for {user.name}. They sign in with their "
+                       "password only until they set it up again, and their sessions are signed out.")
+
+
+# --- Activity log (read-only) ---
+
+_ACTIVITY_PER_PAGE = 50
+
+
+@router.get("/activity", response_class=HTMLResponse)
+async def activity_log(request: Request, category: str = "", q: str = "", page: int = 1,
+                       db: Session = Depends(get_db), _=Depends(require_admin)):
+    query = db.query(AuditEvent)
+    if category in audit.CATEGORIES:
+        query = query.filter(AuditEvent.action.in_([a for a, (c, _l) in audit.ACTIONS.items() if c == category]))
+    else:
+        category = ""
+    q = q.strip()[:100]
+    if q:
+        like = f"%{q}%"
+        query = query.filter(AuditEvent.actor.ilike(like) | AuditEvent.target.ilike(like)
+                             | AuditEvent.summary.ilike(like) | AuditEvent.ip.ilike(like))
+    total = query.count()
+    total_pages = max(1, -(-total // _ACTIVITY_PER_PAGE))
+    page = min(max(page, 1), total_pages)
+    events = (query.order_by(AuditEvent.at.desc(), AuditEvent.id.desc())
+              .offset((page - 1) * _ACTIVITY_PER_PAGE).limit(_ACTIVITY_PER_PAGE).all())
+    return templates.TemplateResponse("admin/activity.html", {
+        "request": request, "events": events, "actions": audit.ACTIONS, "categories": audit.CATEGORIES,
+        "category": category, "q": q, "page": page, "total": total, "total_pages": total_pages,
+        "page_range": _page_range(page, total_pages), "per_page": _ACTIVITY_PER_PAGE,
+    })
 
 
 # --- CA backup (encrypted download; the passphrase is never stored) ---
@@ -796,6 +895,9 @@ async def download_backup(
         return fail(str(e))
     blob = ca_backup.encrypt(archive, passphrase)
     ca_backup.record_backup(manifest)
+    audit.record(db, "ca.backup_downloaded", "Downloaded an encrypted CA backup ("
+                 + ", ".join(f"{n} {t.replace('_', ' ')}" for t, n in manifest["counts"].items()) + ")",
+                 request=request, target_url="/admin/backup")
     stamp = datetime.datetime.now(datetime.timezone.utc).strftime("%Y%m%d-%H%M")
     return Response(content=blob, media_type="application/octet-stream", headers={
         "Content-Disposition": f'attachment; filename="certledger-ca-backup-{stamp}.tar.gz.enc"',

@@ -13,10 +13,12 @@ from ..models import CertificateRequest, CertStatus, User
 from ..ca_ops import parse_csr, ca_exists, check_cert_type, generate_crl, CA_CERT_PATH, DEFAULT_CERT_TYPE
 from ..ca_ops import CRL_URL as CRL_URL_PUBLIC
 from ..auth import (USER_COOKIE, LEGACY_ADMIN_COOKIE, SESSION_MAX_AGE, create_user_token, verify_password,
-                    hash_password, password_problem, DUMMY_PASSWORD_HASH)
+                    hash_password, password_problem, DUMMY_PASSWORD_HASH, MFA_COOKIE, MFA_MAX_AGE,
+                    create_mfa_token, load_mfa_token, token_matches)
+from .. import audit, mfa
 from ..portal import (current_user, require_user, safe_next, login_redirect, home_for, set_admin_menu,
                       login_blocked, record_failure, clear_failures)
-from .admin import _client_ip
+from ..audit import client_ip as _client_ip
 
 router = APIRouter()
 templates = Jinja2Templates(directory="templates")
@@ -30,15 +32,17 @@ def _set_user_cookie(response, user: User) -> None:
 # --- Sign in / out / password ---
 
 def _login_page(request: Request, login: str = "", next: str = "", error: str | None = None,
-                notice: str | None = None, status_code: int = 200):
+                notice: str | None = None, status_code: int = 200, step: str = "password", account: User | None = None):
     return templates.TemplateResponse("login.html", {
         "request": request, "login": login, "next": next, "error": error, "notice": notice, "ca_ready": ca_exists(),
+        "step": step, "account": account,
     }, status_code=status_code)
 
 
 _NOTICES = {
     "signed-out": "You have been signed out.",
     "restored": "The backup was restored. Sign in with an account from the backup.",
+    "2fa-expired": "That took too long. Sign in again.",
 }
 
 
@@ -67,13 +71,30 @@ async def login(request: Request, login: str = Form(""), password: str = Form(""
     ok = verify_password(password, user.password_hash if user else DUMMY_PASSWORD_HASH) and user is not None
     if not ok:
         record_failure(ip, login)
+        # The name typed is not stored for unknown accounts: people sometimes
+        # type their password into the username field.
+        audit.record(db, "auth.sign_in_failed", "Wrong password" if user else "Sign-in failed: no such account",
+                     request=request, actor=user, actor_name=None if user else "unknown",
+                     target=user.username if user else None)
         return _login_page(request, login, next, "Wrong username, email or password.", status_code=401)
     if not user.is_active:
+        audit.record(db, "auth.sign_in_failed", "Account is disabled", request=request, actor=user, target=user.username)
         return _login_page(request, login, next, "This account is disabled. Contact your CA administrator.", status_code=403)
 
     clear_failures(ip, login)
+    if user.has_2fa:
+        # Password is right; the session starts only after the code.
+        response = RedirectResponse("/login/verify", status_code=302)
+        response.set_cookie(MFA_COOKIE, create_mfa_token(user, next), httponly=True, secure=True,
+                            samesite="lax", max_age=MFA_MAX_AGE, path="/login")
+        return response
+    return _finish_sign_in(request, db, user, next, "Signed in")
+
+
+def _finish_sign_in(request: Request, db: Session, user: User, next: str, summary: str) -> RedirectResponse:
     user.last_login_at = datetime.datetime.now(datetime.timezone.utc)
     db.commit()
+    audit.record(db, "auth.sign_in", summary, request=request, actor=user, target=user.username)
     if user.must_change_password:
         target = "/account/password"
     elif next and (user.is_admin or not next.startswith("/admin")):
@@ -83,7 +104,66 @@ async def login(request: Request, login: str = Form(""), password: str = Form(""
     response = RedirectResponse(target, status_code=302)
     _set_user_cookie(response, user)
     response.delete_cookie(LEGACY_ADMIN_COOKIE, httponly=True, secure=True, samesite="lax")
+    response.delete_cookie(MFA_COOKIE, httponly=True, secure=True, samesite="lax", path="/login")
     return response
+
+
+def _pending_2fa(request: Request, db: Session):
+    """(user, next) for a password-checked sign-in waiting for its code, else None."""
+    loaded = load_mfa_token(request.cookies.get(MFA_COOKIE))
+    if not loaded:
+        return None
+    uid, epoch, tag, next = loaded
+    user = db.get(User, uid)
+    if not user or not user.is_active or not user.has_2fa or not token_matches((uid, epoch, tag), user):
+        return None
+    return user, safe_next(next) if next else ""
+
+
+@router.get("/login/verify", response_class=HTMLResponse)
+async def verify_page(request: Request, db: Session = Depends(get_db)):
+    pending = _pending_2fa(request, db)
+    if not pending:
+        return RedirectResponse("/login?notice=2fa-expired", status_code=302)
+    return _login_page(request, step="2fa", account=pending[0])
+
+
+@router.post("/login/verify", response_class=HTMLResponse)
+async def verify_code(request: Request, code: str = Form(""), db: Session = Depends(get_db)):
+    pending = _pending_2fa(request, db)
+    if not pending:
+        return RedirectResponse("/login?notice=2fa-expired", status_code=302)
+    user, next = pending
+    ip, key = _client_ip(request), f"2fa:{user.id}"
+
+    def fail(msg, status_code=401):
+        return _login_page(request, error=msg, step="2fa", account=user, status_code=status_code)
+    if login_blocked(ip, key):
+        return fail("Too many wrong codes. Wait a few minutes and try again.", 429)
+    code = code.strip()
+    if not code:
+        return fail("Enter the code from your authenticator app.", 400)
+
+    digits = code.replace(" ", "")
+    if digits.isdigit():
+        step = mfa.verify(user.totp_secret, digits, user.totp_last_step)
+        if step is not None:
+            user.totp_last_step = step
+            clear_failures(ip, key)
+            return _finish_sign_in(request, db, user, next, "Signed in with two-factor")
+    else:
+        remaining = mfa.use_recovery_code(user.recovery_codes, code)
+        if remaining is not None:
+            user.recovery_codes = remaining
+            clear_failures(ip, key)
+            db.commit()
+            left = mfa.recovery_left(remaining)
+            audit.record(db, "mfa.recovery_used", f"Signed in with a recovery code ({left} left)",
+                         request=request, actor=user, target=user.username)
+            return _finish_sign_in(request, db, user, next, "Signed in with a recovery code")
+    record_failure(ip, key)
+    audit.record(db, "auth.2fa_failed", "Wrong or reused two-factor code", request=request, actor=user, target=user.username)
+    return fail("That code isn't right, or it was already used. Wait for the next one and try again.")
 
 
 def signed_out(notice: str = "signed-out") -> RedirectResponse:
@@ -94,7 +174,10 @@ def signed_out(notice: str = "signed-out") -> RedirectResponse:
 
 
 @router.get("/logout")
-async def logout():
+async def logout(request: Request, db: Session = Depends(get_db)):
+    user = current_user(request, db)
+    if user:
+        audit.record(db, "auth.sign_out", "Signed out", request=request, actor=user, target=user.username)
     return signed_out()
 
 
@@ -119,6 +202,8 @@ async def change_password(request: Request, current_password: str = Form(...), n
         return fail("Too many failed attempts. Wait a few minutes and try again.", 429)
     if not verify_password(current_password, user.password_hash):
         record_failure(ip, user.username)
+        audit.record(db, "auth.sign_in_failed", "Wrong current password on Change password", request=request,
+                     target=user.username)
         return fail("Your current password is not correct.", 401)
     if new_password != confirm_password:
         return fail("The new passwords don't match.")
@@ -132,9 +217,128 @@ async def change_password(request: Request, current_password: str = Form(...), n
     user.must_change_password = False
     user.session_epoch += 1          # signs out every other session of this user
     db.commit()
+    audit.record(db, "auth.password_changed", "Changed their password", request=request, target=user.username)
     response = templates.TemplateResponse("account_password.html", {"request": request, "user": user, "error": None, "done": True})
     _set_user_cookie(response, user)  # ...but keeps this one
     return response
+
+
+# --- Two-factor sign-in (any account; recommended for administrators) ---
+
+def _2fa_page(request: Request, user: User, *, error: str | None = None, codes: list[str] | None = None,
+              status_code: int = 200):
+    if user.has_2fa:
+        state = "codes" if codes else "on"
+    elif user.totp_secret:
+        state = "setup"
+    else:
+        state = "off"
+    ctx = {"request": request, "user": user, "state": state, "error": error, "codes": codes,
+           "recovery_left": mfa.recovery_left(user.recovery_codes)}
+    if state == "setup":
+        ctx["qr_svg"] = mfa.qr_svg(mfa.provisioning_uri(user.totp_secret, user.username))
+        ctx["secret"] = mfa.format_secret(user.totp_secret)
+    return templates.TemplateResponse("account_2fa.html", ctx, status_code=status_code)
+
+
+def _check_code(request: Request, db: Session, user: User, code: str) -> str | None:
+    """None if the authenticator code is right (and marks it used), else the error to show."""
+    ip, key = _client_ip(request), f"2fa:{user.id}"
+    if login_blocked(ip, key):
+        return "Too many wrong codes. Wait a few minutes and try again."
+    step = mfa.verify(user.totp_secret, code, user.totp_last_step)
+    if step is None:
+        record_failure(ip, key)
+        return "That code isn't right, or it was already used. Wait for the next one and try again."
+    clear_failures(ip, key)
+    user.totp_last_step = step
+    return None
+
+
+@router.get("/account/2fa", response_class=HTMLResponse)
+async def two_factor_page(request: Request, db: Session = Depends(get_db)):
+    user = require_user(request, db)
+    set_admin_menu(request, db)
+    return _2fa_page(request, user)
+
+
+@router.post("/account/2fa/start", response_class=HTMLResponse)
+async def two_factor_start(request: Request, db: Session = Depends(get_db)):
+    user = require_user(request, db)
+    if not user.has_2fa:
+        user.totp_secret, user.totp_last_step, user.recovery_codes = mfa.new_secret(), None, None
+        db.commit()
+    return RedirectResponse("/account/2fa", status_code=302)
+
+
+@router.post("/account/2fa/cancel", response_class=HTMLResponse)
+async def two_factor_cancel(request: Request, db: Session = Depends(get_db)):
+    user = require_user(request, db)
+    if not user.has_2fa:
+        user.totp_secret = None
+        db.commit()
+    return RedirectResponse("/account/2fa", status_code=302)
+
+
+@router.post("/account/2fa/enable", response_class=HTMLResponse)
+async def two_factor_enable(request: Request, code: str = Form(""), db: Session = Depends(get_db)):
+    user = require_user(request, db)
+    set_admin_menu(request, db)
+    if user.has_2fa or not user.totp_secret:
+        return RedirectResponse("/account/2fa", status_code=302)
+    error = _check_code(request, db, user, code)
+    if error:
+        db.commit()
+        return _2fa_page(request, user, error=error, status_code=400)
+    codes, stored = mfa.new_recovery_codes()
+    user.recovery_codes = stored
+    user.totp_enabled_at = datetime.datetime.now(datetime.timezone.utc)
+    user.session_epoch += 1          # other sessions (signed in without a code) end
+    db.commit()
+    audit.record(db, "mfa.enabled", "Turned on two-factor sign-in", request=request, actor=user, target=user.username)
+    response = _2fa_page(request, user, codes=codes)
+    _set_user_cookie(response, user)
+    return response
+
+
+@router.post("/account/2fa/recovery", response_class=HTMLResponse)
+async def two_factor_new_codes(request: Request, code: str = Form(""), db: Session = Depends(get_db)):
+    user = require_user(request, db)
+    set_admin_menu(request, db)
+    if not user.has_2fa:
+        return RedirectResponse("/account/2fa", status_code=302)
+    error = _check_code(request, db, user, code)
+    if error:
+        db.commit()
+        return _2fa_page(request, user, error=error, status_code=400)
+    codes, user.recovery_codes = mfa.new_recovery_codes()
+    db.commit()
+    audit.record(db, "mfa.recovery_regenerated", "Made new recovery codes (the old ones stopped working)",
+                 request=request, actor=user, target=user.username)
+    return _2fa_page(request, user, codes=codes)
+
+
+@router.post("/account/2fa/disable", response_class=HTMLResponse)
+async def two_factor_disable(request: Request, password: str = Form(""), code: str = Form(""),
+                             db: Session = Depends(get_db)):
+    user = require_user(request, db)
+    set_admin_menu(request, db)
+    if not user.has_2fa:
+        return RedirectResponse("/account/2fa", status_code=302)
+    ip = _client_ip(request)
+    if login_blocked(ip, user.username):
+        return _2fa_page(request, user, error="Too many failed attempts. Wait a few minutes and try again.", status_code=429)
+    if not verify_password(password, user.password_hash):
+        record_failure(ip, user.username)
+        return _2fa_page(request, user, error="Your password is not correct.", status_code=401)
+    error = _check_code(request, db, user, code)
+    if error:
+        db.commit()
+        return _2fa_page(request, user, error=error, status_code=400)
+    user.totp_secret = user.totp_enabled_at = user.totp_last_step = user.recovery_codes = None
+    db.commit()
+    audit.record(db, "mfa.disabled", "Turned off two-factor sign-in", request=request, actor=user, target=user.username)
+    return RedirectResponse("/account/2fa", status_code=302)
 
 
 # --- Portal pages (signed-in users only) ---
@@ -232,6 +436,9 @@ async def submit_csr(
     )
     db.add(cert_req)
     db.commit()
+    audit.record(db, "certificate.requested",
+                 f"Requested a {cert_type} certificate for {csr_info['common_name']} ({validity_days} days)",
+                 request=request, actor=user, target=csr_info["common_name"], target_url=f"/admin/certificate/{cert_req.id}")
 
     if wants_json:
         return JSONResponse({"tracking_id": tracking_id, "common_name": csr_info["common_name"]})
