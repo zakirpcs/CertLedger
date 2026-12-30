@@ -19,6 +19,7 @@
     const [cn, sans] = HINTS[type()];
     $('iCnHint').textContent = cn;
     $('iSansHint').textContent = sans;
+    $('iTypeDesc').textContent = form.querySelector('input[name="cert_type"]:checked').dataset.desc || '';
   }
   form.querySelectorAll('input[name="cert_type"]').forEach((el) => el.addEventListener('change', syncHints));
   syncHints();

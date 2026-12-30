@@ -18,11 +18,11 @@ from an empty database; nothing touches a running CertLedger.
 
 | Suite | Covers |
 |---|---|
-| `sign_in` | one sign-in for users and admins, roles, guards, upgrade from an older version (`ff2e1fd`) |
+| `sign_in` | one sign-in for users and admins, roles, guards, upgrade from an older version (`921fe23`) |
 | `backup` | encrypted CA backup, opening it with `openssl`, restore on a new installation |
 | `users_page` | the Users list and form in a browser |
 | `layout` | every page at 375, 768 and 1280 px: no sideways scrolling, no script errors |
-| `audit_two_factor` | activity log, two-factor sign-in, recovery codes, console recovery, upgrade from `19c4520` |
+| `audit_two_factor` | activity log, two-factor sign-in, recovery codes, console recovery, upgrade from `da8f3b6` |
 | `csrf_renewal_csv` | CSRF tokens (including a forged cross-site form), one-click renewal, CSV export |
 | `email` | SMTP settings and validation, encrypted password, test email and its error messages, notices for new/signed/rejected/revoked requests, expiry reminders, header injection; uses `helpers/smtp_sink.py`, a small SMTP server (STARTTLS, login) on the test network |
 

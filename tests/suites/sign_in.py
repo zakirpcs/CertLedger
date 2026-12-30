@@ -41,8 +41,8 @@ def csr(name, cn):
 
 
 # ═══ 1. Old version: shared admin password, an email-only user, a request ═══
-compose("test-old-ff2e1fd", "down", "-v")
-assert compose("test-old-ff2e1fd", "up", "-d", "--wait").returncode == 0
+compose("test-old-921fe23", "down", "-v")
+assert compose("test-old-921fe23", "up", "-d", "--wait").returncode == 0
 old = sess()
 old.post(B + "/admin/login", data={"password": ADMIN_PW})
 old.post(B + "/admin/setup", data={"ca_cn": "Upgrade Test CA", "ca_org": "Test", "ca_country": "BD", "validity_days": 3650})

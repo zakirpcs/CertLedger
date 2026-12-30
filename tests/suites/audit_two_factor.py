@@ -69,8 +69,8 @@ vec = sh(COMPOSE + ["exec", "-T", "backend", "python", "-c",
     "print(','.join(m._code(s, t//30) for t in (59,1111111109,1111111111,1234567890,2000000000,20000000000)))"]).stdout.strip()
 check("TOTP matches RFC 6238 test vectors", vec == "287082,081804,050471,005924,279037,353130", vec)
 
-# ═══ 1. Upgrade: the version now live (19c4520) → this one ═══
-up("test-old-19c4520", fresh=True)
+# ═══ 1. Upgrade: the version now live (da8f3b6) → this one ═══
+up("test-old-da8f3b6", fresh=True)
 a, _ = session("admin", ADMIN_PW)
 a.post(B + "/admin/setup", data={"ca_cn": "MFA Test Root CA", "ca_org": "Test", "ca_country": "BD", "validity_days": 3650})
 a.post(B + "/admin/users", data={"name": "Bina Bose", "username": "bina", "email": "bina@example.test", "role": "user",

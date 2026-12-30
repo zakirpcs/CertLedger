@@ -1771,3 +1771,14 @@ body { background: #f8fafc; color: #1e293b; }
 .cl-activity-secondary { background: #f1f5f9; color: #334155; border-color: #e2e8f0; }
 .cl-activity-warning   { background: #fffbeb; color: #92400e; border-color: #fde68a; }
 .cl-activity-alert     { background: #fef2f2; color: #991b1b; border-color: #fecaca; }
+
+/* Issue a Certificate: compact sections */
+.cl-issue-form .form-label { font-size: .875rem; font-weight: 600; margin-bottom: .25rem; }
+.cl-issue-form .form-text { font-size: .8rem; margin-top: .2rem; }
+.cl-issue-section { font-size: .72rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase;
+  color: var(--bs-secondary-color); margin: 1rem 0 .5rem; padding-top: .85rem; border-top: 1px solid var(--ent-border); }
+.cl-issue-section:first-child { margin-top: 0; padding-top: 0; border-top: 0; }
+.cl-issue-types .btn { font-weight: 600; font-size: .9rem; padding: .45rem .5rem; white-space: nowrap; }
+@media (min-width: 1200px) {
+  .cl-issue-side { position: sticky; top: 88px; }
+}

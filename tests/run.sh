@@ -11,7 +11,7 @@ TESTS=$PWD; ROOT=$(cd .. && pwd)
 ALL=(sign_in backup users_page layout audit_two_factor csrf_renewal_csv email)
 SUITES=("${@:-${ALL[@]}}")
 # Older versions the upgrade tests start from.
-OLD_VERSIONS=(ff2e1fd 19c4520)
+OLD_VERSIONS=(921fe23 da8f3b6)
 WORK=$(mktemp -d "${TMPDIR:-/tmp}/certledger-tests.XXXXXX")
 export PYTHONPATH="$TESTS/helpers${PYTHONPATH:+:$PYTHONPATH}"
 IMAGES=(certledger-backend:test-new certledger-frontend:test certledger-certificate:test)
