@@ -51,10 +51,17 @@ def require_admin(request: Request, db: Session = Depends(get_db)) -> User:
     user = require_user(request, db)
     if not user.is_admin:
         raise HTTPException(status_code=302, headers={"Location": "/"})
-    # For the menu badge on every admin page.
-    request.state.pending_count = db.query(func.count(CertificateRequest.id)).filter(
-        CertificateRequest.status == CertStatus.PENDING).scalar()
+    set_admin_menu(request, db)
     return user
+
+
+def set_admin_menu(request: Request, db: Session) -> None:
+    """Pages shared by both areas (guides, change password) show the admin
+    layout to administrators: give its menu the pending-request badge."""
+    user = request.state.user
+    if user and user.is_admin:
+        request.state.pending_count = db.query(func.count(CertificateRequest.id)).filter(
+            CertificateRequest.status == CertStatus.PENDING).scalar()
 
 
 def home_for(user: User) -> str:

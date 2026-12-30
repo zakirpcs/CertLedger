@@ -257,7 +257,14 @@ document.querySelectorAll('table.cl-stack').forEach((table) => {
       if (label === '#') td.classList.add('cl-stack-hide');
       else if (i === primary) td.classList.add('cl-stack-title');
       else if (!label || /^actions?$/i.test(label)) td.classList.add('cl-stack-actions');
-      else td.dataset.label = label;
+      else {
+        td.dataset.label = label;
+        // One wrapper, so text and inline markup (links, <strong>) flow together in the card.
+        const val = document.createElement('div');
+        val.className = 'cl-stack-val';
+        while (td.firstChild) val.appendChild(td.firstChild);
+        td.appendChild(val);
+      }
     });
   });
 });

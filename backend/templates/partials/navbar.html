@@ -69,14 +69,22 @@
             <ul class="dropdown-menu cl-menu">
               {{ item('/admin/ca-info', 'bi-award-fill', 'CA information', 'Certificate, fingerprints, validity', active == 'ca_info') }}
               {{ item('/admin/backup', 'bi-safe', 'CA backup', 'Encrypted backup and restore', active == 'backup') }}
+            </ul>
+          </li>
+          {% set in_help = path in ('/guide', '/mtls', '/trust') %}
+          <li class="nav-item dropdown">
+            <button class="nav-link cl-navlink dropdown-toggle {{ 'active' if in_help }}" type="button" data-bs-toggle="dropdown" aria-expanded="false">
+              <i class="bi bi-journal-bookmark" aria-hidden="true"></i>User guide
+            </button>
+            <ul class="dropdown-menu cl-menu">
+              {{ item('/guide', 'bi-journal-bookmark', 'How to use CertLedger', 'Requesting, downloading, renewing' ~ (', administering' if area == 'admin' else ''), path == '/guide') }}
               <li><hr class="dropdown-divider"></li>
-              {{ item('/mtls', 'bi-shield-lock', 'mTLS guide', 'Set up client-certificate authentication') }}
-              {{ item('/trust', 'bi-pc-display', 'Trust store guide', 'Install the CA certificate on devices') }}
+              {{ item('/mtls', 'bi-shield-lock', 'mTLS guide', 'Set up client-certificate authentication', path == '/mtls') }}
+              {{ item('/trust', 'bi-pc-display', 'Trust store guide', 'Install the CA certificate on devices', path == '/trust') }}
             </ul>
           </li>
         {% elif me %}
           {% set in_certs = path in ('/generate', '/submit', '/status') or path.startswith('/status/') %}
-          {% set in_guides = path in ('/trust', '/mtls') %}
           <li class="nav-item">
             <a class="nav-link cl-navlink {{ 'active' if path == '/' }}" href="/" {% if path == '/' %}aria-current="page"{% endif %}>
               <i class="bi bi-house" aria-hidden="true"></i>Home</a>
@@ -92,13 +100,16 @@
               {{ item('/status', 'bi-card-checklist', 'My certificates', 'Status and downloads', path.startswith('/status')) }}
             </ul>
           </li>
+          {% set in_help = path in ('/guide', '/mtls', '/trust') %}
           <li class="nav-item dropdown">
-            <button class="nav-link cl-navlink dropdown-toggle {{ 'active' if in_guides }}" type="button" data-bs-toggle="dropdown" aria-expanded="false">
-              <i class="bi bi-book" aria-hidden="true"></i>Guides
+            <button class="nav-link cl-navlink dropdown-toggle {{ 'active' if in_help }}" type="button" data-bs-toggle="dropdown" aria-expanded="false">
+              <i class="bi bi-journal-bookmark" aria-hidden="true"></i>User guide
             </button>
             <ul class="dropdown-menu cl-menu">
-              {{ item('/trust', 'bi-pc-display', 'Trust store', 'Install the CA certificate on devices', path == '/trust') }}
-              {{ item('/mtls', 'bi-shield-lock', 'mTLS guide', 'Client-certificate authentication', path == '/mtls') }}
+              {{ item('/guide', 'bi-journal-bookmark', 'How to use CertLedger', 'Requesting, downloading, renewing' ~ (', administering' if area == 'admin' else ''), path == '/guide') }}
+              <li><hr class="dropdown-divider"></li>
+              {{ item('/mtls', 'bi-shield-lock', 'mTLS guide', 'Set up client-certificate authentication', path == '/mtls') }}
+              {{ item('/trust', 'bi-pc-display', 'Trust store guide', 'Install the CA certificate on devices', path == '/trust') }}
             </ul>
           </li>
         {% endif %}

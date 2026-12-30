@@ -1,0 +1,326 @@
+{% extends "admin/base_admin.html" if user.is_admin else "base.html" %}
+{% block title %}User guide{% endblock %}
+{% set active = 'guide' %}
+
+{% block breadcrumb %}
+<li class="breadcrumb-item active">User guide</li>
+{% endblock %}
+
+{% macro callout(kind, icon, title) -%}
+<div class="cl-callout cl-callout-{{ kind }}" role="note">
+  <i class="bi {{ icon }}" aria-hidden="true"></i>
+  <div><strong>{{ title }}</strong> {{ caller() }}</div>
+</div>
+{%- endmacro %}
+
+{% block content %}
+{% set admin = user.is_admin %}
+<div class="cl-guide">
+  <header class="cl-guide-head">
+    <p class="cl-guide-eyebrow"><i class="bi bi-journal-bookmark me-1" aria-hidden="true"></i>User guide</p>
+    <h1 class="cl-guide-title">How to use CertLedger</h1>
+    <p class="cl-guide-lead">
+      CertLedger is your organisation's own certificate authority. You use it to get certificates for servers, services and
+      mTLS clients, download them, and keep track of them until they expire.
+      {% if admin %}As an <strong>administrator</strong>, you also review requests and manage the CA: see
+      <a href="#admin">Administering CertLedger</a>.{% endif %}
+    </p>
+  </header>
+
+  <div class="row g-4 g-xl-5">
+    <!-- Contents -->
+    <aside class="col-lg-3 order-lg-2">
+      <nav class="cl-guide-toc" id="guideToc" aria-label="On this page">
+        <details class="cl-guide-toc-box" open>
+          <summary>On this page</summary>
+          <ol class="cl-guide-toc-list">
+            <li><a href="#start">Getting started</a></li>
+            <li><a href="#types">Choosing a certificate type</a></li>
+            <li><a href="#request">Requesting a certificate</a></li>
+            <li><a href="#track">Tracking and downloading</a></li>
+            <li><a href="#use">Installing and using it</a></li>
+            <li><a href="#renew">Renewal and revocation</a></li>
+            <li><a href="#account">Your account</a></li>
+            <li><a href="#faq">Troubleshooting</a></li>
+            {% if admin %}
+            <li class="cl-guide-toc-group">Administrators</li>
+            <li><a href="#admin">Administering CertLedger</a></li>
+            <li><a href="#review">Reviewing requests</a></li>
+            <li><a href="#issue">Issuing directly</a></li>
+            <li><a href="#revoke">Revoking</a></li>
+            <li><a href="#users">Managing users</a></li>
+            <li><a href="#backup">Backing up the CA</a></li>
+            <li><a href="#security">Good practice</a></li>
+            {% endif %}
+          </ol>
+        </details>
+      </nav>
+    </aside>
+
+    <!-- Content -->
+    <div class="col-lg-9 order-lg-1">
+      <article class="cl-guide-body">
+
+        <section id="start" class="cl-guide-section">
+          <h2><span class="cl-guide-num">1</span>Getting started</h2>
+          <ol class="cl-steps">
+            <li><strong>Sign in</strong> at the CertLedger address with your <strong>username or email</strong> and the temporary
+              password your administrator gave you.</li>
+            <li><strong>Choose your own password.</strong> CertLedger asks for it straight after the first sign-in: at least 10
+              characters, not your username or email. A few unrelated words make a strong, memorable password.</li>
+            <li><strong>Trust the CA</strong> on your computer, so browsers and tools accept the certificates it issues (and this
+              site). Follow the <a href="/trust">trust store guide</a> for your system.</li>
+          </ol>
+          {% call callout('info', 'bi-person-lock', 'There is no self sign-up.') %}
+            Accounts are created by a CertLedger administrator. If you forget your password, ask them to reset it; you then get a
+            new temporary password.
+          {% endcall %}
+        </section>
+
+        <section id="types" class="cl-guide-section">
+          <h2><span class="cl-guide-num">2</span>Choosing a certificate type</h2>
+          <p>Every request has a type. It decides what the certificate may be used for, so pick the one that matches the job:</p>
+          <div class="row g-3 mb-3">
+            {% for key, icon, example in [('server', 'bi-hdd-network', 'web.example.com, api.internal'),
+                                          ('client', 'bi-person-badge', 'a laptop, a batch job, a partner system'),
+                                          ('both', 'bi-arrow-left-right', 'a microservice in an mTLS mesh')] %}
+            <div class="col-md-4">
+              <div class="cl-type-card">
+                <span class="cl-type-icon" aria-hidden="true"><i class="bi {{ icon }}"></i></span>
+                <h3>{{ CERT_TYPES[key].label }}</h3>
+                <p>{{ CERT_TYPES[key].desc }}.</p>
+                <p class="cl-type-eg">For example: {{ example }}</p>
+              </div>
+            </div>
+            {% endfor %}
+          </div>
+          {% call callout('tip', 'bi-lightbulb', 'mTLS in one sentence:') %}
+            the API gets <em>one</em> Server certificate, and each client gets its <em>own</em> Client certificate, so any one
+            client can be revoked without affecting the others. Details in the <a href="/mtls">mTLS guide</a>.
+          {% endcall %}
+          <p class="mb-0">A <strong>Server</strong> or <strong>Server + Client</strong> certificate must list at least one DNS name or IP
+            address (Subject Alternative Name): clients check the address they connect to against it.</p>
+        </section>
+
+        <section id="request" class="cl-guide-section">
+          <h2><span class="cl-guide-num">3</span>Requesting a certificate</h2>
+          <p>A request (a <abbr title="Certificate Signing Request">CSR</abbr>) contains your public key and the names the certificate
+            should cover. Your <strong>private key</strong> stays with you: CertLedger never receives it. There are two ways:</p>
+
+          <div class="cl-guide-option">
+            <h3><i class="bi bi-magic me-2" aria-hidden="true"></i>Option A: generate it in your browser <span class="badge bg-primary-subtle text-primary-emphasis ms-1">Easiest</span></h3>
+            <ol class="cl-steps">
+              <li>Open <a href="/generate">Certificates → Generate CSR</a>.</li>
+              <li>Pick the <strong>certificate type</strong>, enter the <strong>common name</strong> (e.g. <code>api.example.com</code> or
+                <code>billing-client</code>) and, for servers, every DNS name and IP address clients will use.</li>
+              <li>Click <strong>Generate Key &amp; CSR</strong>. The key is created in your browser.</li>
+              <li><strong>Download the private key (.key) and keep it safe.</strong> It is not stored anywhere else.</li>
+              <li>Choose the validity (90 days to 2 years), add a short purpose, and <strong>submit</strong> the request from the
+                same page.</li>
+            </ol>
+            {% call callout('warn', 'bi-exclamation-triangle', 'Save the .key file before you leave the page.') %}
+              If it's lost, the certificate can't be used: you would need to make a new request.
+            {% endcall %}
+          </div>
+
+          <div class="cl-guide-option">
+            <h3><i class="bi bi-upload me-2" aria-hidden="true"></i>Option B: submit a CSR you already have</h3>
+            <p>Make the key and CSR on the machine that will use them, for example with OpenSSL:</p>
+            <pre class="cl-guide-code"><code>openssl req -new -newkey rsa:2048 -nodes \
+  -keyout server.key -out server.csr \
+  -subj "/CN=api.example.com" \
+  -addext "subjectAltName=DNS:api.example.com"</code></pre>
+            <p class="mb-0">Then open <a href="/submit">Certificates → Submit CSR</a>, upload or paste <code>server.csr</code>, choose the
+              type and validity, and submit.</p>
+          </div>
+        </section>
+
+        <section id="track" class="cl-guide-section">
+          <h2><span class="cl-guide-num">4</span>Tracking and downloading</h2>
+          <p><a href="/status">Certificates → My certificates</a> lists every request you have made. Each one has a status:</p>
+          <div class="cl-status-list">
+            <div><span class="badge bg-warning">PENDING</span><span>Waiting for an administrator to review it.</span></div>
+            <div><span class="badge bg-success">ISSUED</span><span>Signed and ready to download.</span></div>
+            <div><span class="badge bg-secondary">REJECTED</span><span>Not signed. Open it to read the administrator's note, fix the problem and request again.</span></div>
+            <div><span class="badge bg-danger">REVOKED</span><span>Withdrawn before it expired. Servers that check the revocation list refuse it.</span></div>
+          </div>
+          <p>Open an issued certificate to download it:</p>
+          <ul class="cl-guide-list">
+            <li><strong>Certificate (.crt):</strong> the certificate on its own.</li>
+            <li><strong>Full chain (.pem):</strong> your certificate followed by the CA certificate. This is what a <em>server</em> should present.</li>
+            <li><strong>.p12 bundle:</strong> your private key, the certificate and the CA in one password-protected file, for Windows,
+              macOS, browsers and many tools (typical for mTLS clients). It is built in your browser from the <code>.key</code> you saved; the
+              key is never uploaded.</li>
+          </ul>
+        </section>
+
+        <section id="use" class="cl-guide-section">
+          <h2><span class="cl-guide-num">5</span>Installing and using it</h2>
+          <div class="table-responsive">
+            <table class="table cl-guide-table cl-stack">
+              <thead><tr><th scope="col">You are setting up</th><th scope="col">Give it</th></tr></thead>
+              <tbody>
+                <tr><td>A web server or API (nginx, Apache, IIS, a load balancer)</td><td>The <strong>full chain</strong> and your <strong>.key</strong></td></tr>
+                <tr><td>An mTLS server that checks client certificates</td><td>Its own full chain and key, plus the <a href="/ca.crt">CA certificate</a> to verify clients{% if crl_url %}, and the revocation list <code>{{ crl_url }}</code>{% endif %}</td></tr>
+                <tr><td>An mTLS client (curl, a script, a service)</td><td>Its <strong>.crt</strong> and <strong>.key</strong>, or the <strong>.p12</strong></td></tr>
+                <tr><td>A person's browser or computer</td><td>The <strong>.p12</strong>, imported into the system or browser</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p class="mb-0">Step-by-step configuration for nginx, curl, Python and more is in the <a href="/mtls">mTLS guide</a>.</p>
+        </section>
+
+        <section id="renew" class="cl-guide-section">
+          <h2><span class="cl-guide-num">6</span>Renewal and revocation</h2>
+          <ul class="cl-guide-list">
+            <li><strong>Before it expires</strong>, make a new request (ideally with a new key) and replace the old certificate.
+              The expiry date is shown in My certificates.</li>
+            <li><strong>If a private key is lost, stolen or copied somewhere it shouldn't be</strong>, tell an administrator
+              immediately so they can revoke the certificate, then request a new one.</li>
+            <li>A certificate you no longer need can also be revoked: ask an administrator.</li>
+          </ul>
+        </section>
+
+        <section id="account" class="cl-guide-section">
+          <h2><span class="cl-guide-num">7</span>Your account</h2>
+          <ul class="cl-guide-list">
+            <li><strong>Change password:</strong> open the menu with your name (top right) → <a href="/account/password">Change password</a>.
+              Your other sessions are signed out.</li>
+            <li><strong>Sign out</strong> from the same menu. Sessions end by themselves after 8 hours.</li>
+            <li>You only ever see your own requests and certificates.</li>
+          </ul>
+        </section>
+
+        <section id="faq" class="cl-guide-section">
+          <h2><span class="cl-guide-num">8</span>Troubleshooting</h2>
+          <div class="cl-faq">
+            <details><summary>My browser says the connection is not private</summary>
+              <p>Your computer doesn't trust the CA yet. Install the <a href="/ca.crt">CA certificate</a> as described in the
+                <a href="/trust">trust store guide</a>, then restart the browser.</p></details>
+            <details><summary>I lost my private key (.key)</summary>
+              <p>It can't be recovered: CertLedger never had it. Make a new request. If the old key may have been copied, ask an
+                administrator to revoke the old certificate.</p></details>
+            <details><summary>"A server certificate needs at least one DNS name or IP address"</summary>
+              <p>Add the names clients use (e.g. <code>api.example.com</code>) or IP addresses as Subject Alternative Names, or choose
+                the Client type if this is not a server.</p></details>
+            <details><summary>The server rejects my client certificate</summary>
+              <p>Check that the certificate is of type <strong>Client</strong> (or Server + Client), is still <strong>Issued</strong> and not
+                expired, that you send the matching key, and that the server trusts this CA.</p></details>
+            <details><summary>My request was rejected</summary>
+              <p>Open it in My certificates to read the administrator's note, correct the request and submit a new one.</p></details>
+            <details><summary>I can't sign in</summary>
+              <p>Check the username or email and password. After several failed attempts, sign-in pauses for a few minutes. If it
+                still fails, your account may be disabled: contact an administrator.</p></details>
+          </div>
+        </section>
+
+        {% if admin %}
+        <div class="cl-guide-divider" id="admin">
+          <span class="cl-area-pill"><i class="bi bi-shield-check me-1" aria-hidden="true"></i>Administrators</span>
+          <h2 class="mt-2">Administering CertLedger</h2>
+          <p class="mb-0">Everything here is available only to accounts with the Administrator role. The <strong>Dashboard</strong> shows
+            counts, certificates expiring within 30 days, recent activity, and a reminder when a CA backup is due. The number on the
+            <strong>Certificates</strong> menu is how many requests are waiting.</p>
+        </div>
+
+        <section id="review" class="cl-guide-section">
+          <h2><span class="cl-guide-num"><i class="bi bi-hourglass-split"></i></span>Reviewing requests</h2>
+          <ol class="cl-steps">
+            <li>Open <a href="/admin/pending">Certificates → Pending requests</a> and choose <strong>Review</strong>.</li>
+            <li>Check the requester, the <strong>common name</strong> and every <strong>Subject Alternative Name</strong>: only sign names
+              the requester is entitled to.</li>
+            <li>Check the <strong>type</strong>; you can change it before signing (a Server type still needs a DNS name or IP).</li>
+            <li><strong>Sign</strong> it, or <strong>Reject</strong> it with a note explaining what to fix. The requester sees the result in
+              My certificates.</li>
+          </ol>
+        </section>
+
+        <section id="issue" class="cl-guide-section">
+          <h2><span class="cl-guide-num"><i class="bi bi-plus-circle"></i></span>Issuing directly</h2>
+          <p><a href="/admin/issue">Certificates → Issue certificate</a> creates the key and certificate in one step, for example for a
+            partner system or a device without its own tooling. The key is generated in your browser and never sent to the server.</p>
+          <ul class="cl-guide-list">
+            <li>Link it to a portal account so the person can download the certificate again later.</li>
+            <li>Set a <strong>.p12 password</strong> to get a ready-to-import bundle.</li>
+            <li><strong>Download the key or .p12 before leaving the page</strong>: it can't be retrieved afterwards.</li>
+          </ul>
+        </section>
+
+        <section id="revoke" class="cl-guide-section">
+          <h2><span class="cl-guide-num"><i class="bi bi-x-octagon"></i></span>Revoking</h2>
+          <p>Open the certificate under <a href="/admin/certificates">Certificates → All certificates</a> and use <strong>Revoke
+            certificate</strong> with a reason (e.g. Key Compromise, Superseded). It is added to the revocation list straight away.</p>
+          {% call callout('info', 'bi-broadcast', 'Revocation only works where it is checked.') %}
+            mTLS servers must load the CRL{% if crl_url %} (<code>{{ crl_url }}</code>){% endif %} and refresh it regularly; the
+            <a href="/mtls">mTLS guide</a> shows how. Download it any time from Certificates → Download CRL.
+          {% endcall %}
+        </section>
+
+        <section id="users" class="cl-guide-section">
+          <h2><span class="cl-guide-num"><i class="bi bi-people"></i></span>Managing users</h2>
+          <ul class="cl-guide-list">
+            <li><strong>Add user</strong> (<a href="/admin/users">Users</a>): name, username, optional email, and role
+              (<strong>User</strong> or <strong>Administrator</strong>). Pass on the temporary password privately; it's shown once.</li>
+            <li><strong>Edit</strong> changes details or role. Changes apply at once, even to someone already signed in.</li>
+            <li><strong>Reset password</strong> issues a new temporary password and signs the person out.</li>
+            <li><strong>Disable</strong> blocks sign-in; <strong>Delete</strong> removes the account. Neither affects certificates already
+              issued: revoke those separately.</li>
+            <li>For safety, nobody can disable, demote or delete their own account, and the last active administrator can't be removed.</li>
+          </ul>
+        </section>
+
+        <section id="backup" class="cl-guide-section">
+          <h2><span class="cl-guide-num"><i class="bi bi-safe"></i></span>Backing up the CA</h2>
+          <p><a href="/admin/backup">Authority → CA backup</a> downloads one encrypted file with the CA key, the CA certificate and
+            the whole ledger (certificates, revocations, accounts).</p>
+          <ol class="cl-steps">
+            <li>Choose a passphrase of at least 12 characters and download the backup.</li>
+            <li>Store the file <strong>off this server</strong>, ideally in two places, and the passphrase <strong>separately</strong>.</li>
+            <li>Take a new backup after issuing or revoking certificates; the Dashboard reminds you.</li>
+          </ol>
+          <p class="mb-0">To restore, install CertLedger on a new server, sign in as <code>admin</code>, and use <strong>Restore from a
+            backup</strong> on the CA setup page.</p>
+        </section>
+
+        <section id="security" class="cl-guide-section">
+          <h2><span class="cl-guide-num"><i class="bi bi-shield-lock"></i></span>Good practice</h2>
+          <ul class="cl-guide-list">
+            <li>Change the <code>admin</code> password after the first sign-in; the one in <code>.env</code> is only the initial password.</li>
+            <li>Give the Administrator role to as few people as possible, and use a personal admin account rather than sharing one.</li>
+            <li>Prefer short validity (90 days to 1 year) and renew; revoke promptly when a key may be exposed or a person leaves.</li>
+            <li>Anyone with the CA backup file <em>and</em> its passphrase can issue trusted certificates: keep them apart.</li>
+          </ul>
+        </section>
+        {% endif %}
+
+        <p class="cl-guide-foot"><i class="bi bi-question-circle me-1" aria-hidden="true"></i>
+          {% if admin %}Questions from users usually start here: link them to this page.{% else %}Still stuck? Contact your CertLedger administrator.{% endif %}</p>
+      </article>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  // Highlight the current section in "On this page"; on phones the box starts closed.
+  (function () {
+    const toc = document.getElementById('guideToc');
+    const box = toc.querySelector('details');
+    if (window.matchMedia('(max-width: 991.98px)').matches) box.removeAttribute('open');
+    const links = [...toc.querySelectorAll('a[href^="#"]')];
+    const byId = new Map(links.map((a) => [a.getAttribute('href').slice(1), a]));
+    const seen = new Map();
+    const io = new IntersectionObserver((entries) => {
+      entries.forEach((e) => seen.set(e.target.id, e.isIntersecting));
+      const first = [...byId.keys()].find((id) => seen.get(id));
+      if (!first) return;
+      links.forEach((a) => a.removeAttribute('aria-current'));
+      byId.get(first).setAttribute('aria-current', 'true');
+    }, { rootMargin: '-80px 0px -55% 0px' });
+    byId.forEach((_a, id) => { const el = document.getElementById(id); if (el) io.observe(el); });
+    // On phones, close the box after choosing a section.
+    links.forEach((a) => a.addEventListener('click', () => { if (window.matchMedia('(max-width: 991.98px)').matches) box.removeAttribute('open'); }));
+  })();
+</script>
+{% endblock %}

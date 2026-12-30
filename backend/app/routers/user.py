@@ -11,9 +11,10 @@ from sqlalchemy.orm import Session
 from ..database import get_db
 from ..models import CertificateRequest, CertStatus, User
 from ..ca_ops import parse_csr, ca_exists, check_cert_type, generate_crl, CA_CERT_PATH, DEFAULT_CERT_TYPE
+from ..ca_ops import CRL_URL as CRL_URL_PUBLIC
 from ..auth import (USER_COOKIE, LEGACY_ADMIN_COOKIE, SESSION_MAX_AGE, create_user_token, verify_password,
                     hash_password, password_problem, DUMMY_PASSWORD_HASH)
-from ..portal import (current_user, require_user, safe_next, login_redirect, home_for,
+from ..portal import (current_user, require_user, safe_next, login_redirect, home_for, set_admin_menu,
                       login_blocked, record_failure, clear_failures)
 from .admin import _client_ip
 
@@ -100,6 +101,7 @@ async def logout():
 @router.get("/account/password", response_class=HTMLResponse)
 async def password_page(request: Request, db: Session = Depends(get_db)):
     user = require_user(request, db, allow_password_change_pending=True)
+    set_admin_menu(request, db)
     return templates.TemplateResponse("account_password.html", {"request": request, "user": user, "error": None, "done": False})
 
 
@@ -107,6 +109,7 @@ async def password_page(request: Request, db: Session = Depends(get_db)):
 async def change_password(request: Request, current_password: str = Form(...), new_password: str = Form(...),
                           confirm_password: str = Form(...), db: Session = Depends(get_db)):
     user = require_user(request, db, allow_password_change_pending=True)
+    set_admin_menu(request, db)
     ip = _client_ip(request)
 
     def fail(msg, code=400):
@@ -298,8 +301,19 @@ async def download_cert(tracking_id: str, request: Request, format: str = "crt",
 
 
 def _guide_access(request: Request, db: Session) -> None:
-    """Guides: for any signed-in account (admins reach them from the admin menu)."""
+    """Guides: for any signed-in account. Administrators see them in the admin layout."""
     require_user(request, db)
+    set_admin_menu(request, db)
+
+
+@router.get("/guide", response_class=HTMLResponse)
+async def user_guide(request: Request, db: Session = Depends(get_db)):
+    """How to use CertLedger. Administrators also get the admin section, inside the admin layout."""
+    user = require_user(request, db)
+    set_admin_menu(request, db)
+    return templates.TemplateResponse("guide.html", {
+        "request": request, "user": user, "ca_ready": ca_exists(), "crl_url": CRL_URL_PUBLIC,
+    })
 
 
 @router.get("/trust", response_class=HTMLResponse)
