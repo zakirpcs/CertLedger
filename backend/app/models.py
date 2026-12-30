@@ -12,12 +12,18 @@ class CertStatus(str, enum.Enum):
 
 
 class User(Base):
-    """A portal user. Accounts are created by the admin; there is no self sign-up."""
+    """A CertLedger account: a portal user or an administrator.
+
+    Accounts are created by an administrator; there is no self sign-up. People
+    sign in with their username or, if they have one, their email address.
+    """
     __tablename__ = "users"
 
     id = Column(Integer, primary_key=True, index=True)
     name = Column(String(255), nullable=False)
-    email = Column(String(255), unique=True, index=True, nullable=False)   # stored lower-case
+    username = Column(String(64), unique=True, index=True, nullable=False)  # stored lower-case
+    email = Column(String(255), unique=True, index=True)                    # optional; lower-case
+    role = Column(String(20), nullable=False, default="user", server_default="user")  # "user" | "admin"
     department = Column(String(255))
     password_hash = Column(String(255), nullable=False)
     is_active = Column(Boolean, nullable=False, default=True, server_default="true")
@@ -27,6 +33,10 @@ class User(Base):
     session_epoch = Column(Integer, nullable=False, default=0, server_default="0")
     created_at = Column(DateTime, server_default=func.now())
     last_login_at = Column(DateTime)
+
+    @property
+    def is_admin(self) -> bool:
+        return self.role == "admin"
 
 
 class CertificateRequest(Base):

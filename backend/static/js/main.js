@@ -241,3 +241,23 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   });
 });
+
+// ── Tables → cards on phones ───────────────────────────────────
+// Tables marked .cl-stack become one card per row below 768px (see CSS).
+// Each cell gets its column heading as data-label, so templates need no
+// per-cell markup. "#" columns are hidden on phones; the first other
+// column is the card's title; an unlabelled/"Actions" column holds buttons.
+document.querySelectorAll('table.cl-stack').forEach((table) => {
+  const heads = [...table.querySelectorAll('thead th')].map((th) => th.textContent.trim());
+  let primary = heads.findIndex((h) => h && h !== '#');
+  table.querySelectorAll('tbody tr').forEach((tr) => {
+    [...tr.children].forEach((td, i) => {
+      if (td.hasAttribute('colspan')) { td.classList.add('cl-stack-full'); return; }
+      const label = heads[i] || '';
+      if (label === '#') td.classList.add('cl-stack-hide');
+      else if (i === primary) td.classList.add('cl-stack-title');
+      else if (!label || /^actions?$/i.test(label)) td.classList.add('cl-stack-actions');
+      else td.dataset.label = label;
+    });
+  });
+});

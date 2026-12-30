@@ -1,4 +1,5 @@
 import os
+import re
 import hashlib
 import hmac
 import secrets
@@ -7,39 +8,41 @@ from fastapi import Request, HTTPException, Cookie
 from typing import Optional
 
 SECRET_KEY = os.getenv("SECRET_KEY", "change-this-in-production-please-use-a-long-random-string")
+# Only the first administrator account's initial password (see main._ensure_admin).
 ADMIN_PASSWORD = os.getenv("ADMIN_PASSWORD", "admin123")
 SESSION_MAX_AGE = 3600 * 8  # 8 hours
 
-_serializer = URLSafeTimedSerializer(SECRET_KEY)
-# Portal-user tokens are signed in a separate context (salt), so a user's token
-# can never be accepted as an admin token, nor the reverse.
+# One session for everyone. What a session may do comes from the account's
+# role, read from the database on every request, so promoting, demoting or
+# disabling someone takes effect at once.
 _user_serializer = URLSafeTimedSerializer(SECRET_KEY, salt="certledger-user-session")
 USER_COOKIE = "cl_user"
+LEGACY_ADMIN_COOKIE = "session"   # the old shared-password admin session; cleared on sign-in/out
 
 
-def create_session_token() -> str:
-    return _serializer.dumps({"role": "admin"})
+def _hash_tag(password_hash: str) -> str:
+    # Binds a session to the account's current password hash: a session can't
+    # carry over to a different account that later gets the same id (e.g.
+    # after a restore), and changing the password ends other sessions.
+    return hashlib.sha256(password_hash.encode()).hexdigest()[:16]
 
 
-def verify_session_token(token: str) -> bool:
-    try:
-        data = _serializer.loads(token, max_age=SESSION_MAX_AGE)
-    except (BadSignature, SignatureExpired):
-        return False
-    return isinstance(data, dict) and data.get("role") == "admin"
-
-
-def create_user_token(user_id: int, epoch: int) -> str:
-    return _user_serializer.dumps({"uid": user_id, "ep": epoch})
+def create_user_token(user_id: int, epoch: int, password_hash: str) -> str:
+    return _user_serializer.dumps({"uid": user_id, "ep": epoch, "h": _hash_tag(password_hash)})
 
 
 def load_user_token(token: str):
-    """(user_id, epoch) from a valid, unexpired user token, else None."""
+    """(user_id, epoch, hash_tag) from a valid, unexpired session token, else None."""
     try:
         data = _user_serializer.loads(token, max_age=SESSION_MAX_AGE)
-        return int(data["uid"]), int(data["ep"])
+        return int(data["uid"]), int(data["ep"]), str(data["h"])
     except (BadSignature, SignatureExpired, KeyError, TypeError, ValueError):
         return None
+
+
+def token_matches(loaded, user) -> bool:
+    _uid, epoch, tag = loaded
+    return user.session_epoch == epoch and hmac.compare_digest(tag, _hash_tag(user.password_hash))
 
 
 # --- Portal user passwords: scrypt (memory-hard, Python standard library) ---
@@ -70,13 +73,23 @@ def verify_password(password: str, stored: str) -> bool:
 DUMMY_PASSWORD_HASH = hash_password(secrets.token_urlsafe(16))
 
 
-def password_problem(password: str, email: str = "") -> str | None:
+def password_problem(password: str, *names: str | None) -> str | None:
+    """None if acceptable; names are the account's username and email."""
     if len(password) < MIN_PASSWORD_LENGTH:
         return f"Use at least {MIN_PASSWORD_LENGTH} characters."
     if len(password) > 256:
         return "That password is too long."
-    if email and password.strip().lower() == email.strip().lower():
-        return "The password can't be the email address."
+    if any(n and password.strip().lower() == n.strip().lower() for n in names):
+        return "The password can't be the username or email address."
+    return None
+
+
+USERNAME_RE = re.compile(r"[a-z0-9][a-z0-9._-]{1,31}")
+
+
+def username_problem(username: str) -> str | None:
+    if not USERNAME_RE.fullmatch(username):
+        return "Use 2–32 characters: lower-case letters, digits, dot, dash or underscore, starting with a letter or digit."
     return None
 
 
@@ -86,17 +99,3 @@ def generate_password() -> str:
     return "-".join("".join(secrets.choice(alphabet) for _ in range(4)) for _ in range(4))
 
 
-def check_password(password: str) -> bool:
-    expected = ADMIN_PASSWORD.encode()
-    provided = password.encode()
-    return hmac.compare_digest(
-        hashlib.sha256(expected).digest(),
-        hashlib.sha256(provided).digest(),
-    )
-
-
-def require_admin(request: Request):
-    token = request.cookies.get("session")
-    if not token or not verify_session_token(token):
-        raise HTTPException(status_code=302, headers={"Location": "/admin/login"})
-    return True

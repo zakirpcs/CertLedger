@@ -12,70 +12,11 @@
 <body class="ent-app">
 
 {% block body %}
-{% set path = request.url.path %}
-{% set me = request.state.user %}
-
-<div class="cl-topstripe"></div>
-
-<header class="cl-header">
-  <div class="container cl-header-inner">
-
-    <!-- Brand -->
-    <a class="cl-brand" href="{{ '/' if me else '/login' }}">
-      <span class="cl-brand-icon"><i class="bi bi-shield-lock-fill"></i></span>
-      <span class="cl-brand-text">
-        <span class="cl-brand-name">CertLedger</span>
-        <span class="cl-brand-sub">Internal CA</span>
-      </span>
-    </a>
-
-    <!-- Mobile toggle -->
-    <button class="cl-hamburger" id="clHamburger" aria-label="Toggle menu" aria-expanded="false">
-      <span></span><span></span><span></span>
-    </button>
-
-    <!-- Nav + Actions -->
-    <div class="cl-nav-wrap" id="clNavWrap">
-      <nav class="cl-nav" aria-label="Main navigation">
-        {% if me %}
-        <a class="cl-nav-link {% if path == '/' %}cl-nav-active{% endif %}" href="/">Home</a>
-        <a class="cl-nav-link {% if path == '/generate' %}cl-nav-active{% endif %}" href="/generate">Generate CSR</a>
-        <a class="cl-nav-link {% if path == '/submit' %}cl-nav-active{% endif %}" href="/submit">Submit CSR</a>
-        <a class="cl-nav-link {% if path == '/status' %}cl-nav-active{% endif %}" href="/status">My Certificates</a>
-        {% endif %}
-        <a class="cl-nav-link {% if path == '/trust' %}cl-nav-active{% endif %}" href="/trust">Trust Store</a>
-        <a class="cl-nav-link {% if path == '/mtls' %}cl-nav-active{% endif %}" href="/mtls">mTLS Guide</a>
-      </nav>
-
-      <div class="cl-header-actions">
-        <a class="cl-action-ghost" href="/ca.crt" title="Download CA Certificate">
-          <i class="bi bi-download"></i>
-          <span>CA Cert</span>
-        </a>
-        {% if me %}
-        <a class="cl-action-ghost cl-user-chip {% if path == '/account/password' %}cl-user-chip-active{% endif %}" href="/account/password" title="{{ me.email }} · Change password">
-          <i class="bi bi-person-circle"></i>
-          <span>{{ me.name }}</span>
-        </a>
-        <a class="cl-action-primary" href="/logout">
-          <i class="bi bi-box-arrow-right"></i>
-          <span>Sign out</span>
-        </a>
-        {% else %}
-        <a class="cl-action-primary" href="/login">
-          <i class="bi bi-box-arrow-in-right"></i>
-          <span>Sign in</span>
-        </a>
-        {% endif %}
-      </div>
-    </div>
-
-  </div>
-</header>
-
-<div class="container py-4">
+{% set area = 'portal' %}
+{% include "partials/navbar.html" %}
+<main class="container cl-portal-main" id="main" tabindex="-1">
   {% block content %}{% endblock %}
-</div>
+</main>
 
 <footer class="cl-footer">
   <div class="container cl-footer-inner">
@@ -85,15 +26,6 @@
   </div>
 </footer>
 
-<script>
-  const btn = document.getElementById('clHamburger');
-  const wrap = document.getElementById('clNavWrap');
-  btn.addEventListener('click', () => {
-    const open = wrap.classList.toggle('cl-nav-open');
-    btn.setAttribute('aria-expanded', open);
-    btn.classList.toggle('cl-hamburger-open', open);
-  });
-</script>
 {% endblock %}
 
 <!-- Toast container -->

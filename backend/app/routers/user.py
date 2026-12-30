@@ -11,9 +11,9 @@ from sqlalchemy.orm import Session
 from ..database import get_db
 from ..models import CertificateRequest, CertStatus, User
 from ..ca_ops import parse_csr, ca_exists, check_cert_type, generate_crl, CA_CERT_PATH, DEFAULT_CERT_TYPE
-from ..auth import (USER_COOKIE, SESSION_MAX_AGE, create_user_token, verify_password, hash_password,
-                    password_problem, DUMMY_PASSWORD_HASH)
-from ..portal import (current_user, require_user, is_admin, safe_next, login_redirect,
+from ..auth import (USER_COOKIE, LEGACY_ADMIN_COOKIE, SESSION_MAX_AGE, create_user_token, verify_password,
+                    hash_password, password_problem, DUMMY_PASSWORD_HASH)
+from ..portal import (current_user, require_user, safe_next, login_redirect, home_for,
                       login_blocked, record_failure, clear_failures)
 from .admin import _client_ip
 
@@ -22,52 +22,79 @@ templates = Jinja2Templates(directory="templates")
 
 
 def _set_user_cookie(response, user: User) -> None:
-    response.set_cookie(USER_COOKIE, create_user_token(user.id, user.session_epoch),
+    response.set_cookie(USER_COOKIE, create_user_token(user.id, user.session_epoch, user.password_hash),
                         httponly=True, secure=True, samesite="lax", max_age=SESSION_MAX_AGE)
 
 
 # --- Sign in / out / password ---
 
+def _login_page(request: Request, login: str = "", next: str = "", error: str | None = None,
+                notice: str | None = None, status_code: int = 200):
+    return templates.TemplateResponse("login.html", {
+        "request": request, "login": login, "next": next, "error": error, "notice": notice, "ca_ready": ca_exists(),
+    }, status_code=status_code)
+
+
+_NOTICES = {
+    "signed-out": "You have been signed out.",
+    "restored": "The backup was restored. Sign in with an account from the backup.",
+}
+
+
 @router.get("/login", response_class=HTMLResponse)
-async def login_page(request: Request, next: str = "/", db: Session = Depends(get_db)):
-    if current_user(request, db):
-        return RedirectResponse(safe_next(next), status_code=302)
-    return templates.TemplateResponse("login.html", {"request": request, "error": None, "email": "", "next": safe_next(next)})
+async def login_page(request: Request, next: str = "", notice: str = "", db: Session = Depends(get_db)):
+    user = current_user(request, db)
+    if user:
+        return RedirectResponse(safe_next(next) if next else home_for(user), status_code=302)
+    return _login_page(request, next=safe_next(next) if next else "", notice=_NOTICES.get(notice))
 
 
 @router.post("/login", response_class=HTMLResponse)
-async def login(request: Request, email: str = Form(...), password: str = Form(...), next: str = Form("/"),
+async def login(request: Request, login: str = Form(""), password: str = Form(""), next: str = Form(""),
                 db: Session = Depends(get_db)):
-    email = email.strip().lower()[:255]
+    """One sign-in for everyone: username or email, then the account's role decides where it lands."""
+    login = login.strip().lower()[:255]
+    next = safe_next(next) if next else ""
     ip = _client_ip(request)
-    ctx = {"request": request, "email": email, "next": safe_next(next)}
-    if login_blocked(ip, email):
-        return templates.TemplateResponse("login.html", {**ctx, "error": "Too many failed attempts. Wait a few minutes and try again."},
-                                          status_code=429)
+    if not login or not password:
+        return _login_page(request, login, next, "Enter your username or email and your password.", status_code=400)
+    if login_blocked(ip, login):
+        return _login_page(request, login, next, "Too many failed attempts. Wait a few minutes and try again.", status_code=429)
 
-    user = db.query(User).filter(User.email == email).first()
+    column = User.email if "@" in login else User.username
+    user = db.query(User).filter(column == login).first()
     ok = verify_password(password, user.password_hash if user else DUMMY_PASSWORD_HASH) and user is not None
     if not ok:
-        record_failure(ip, email)
-        return templates.TemplateResponse("login.html", {**ctx, "error": "Wrong email or password."}, status_code=401)
+        record_failure(ip, login)
+        return _login_page(request, login, next, "Wrong username, email or password.", status_code=401)
     if not user.is_active:
-        return templates.TemplateResponse("login.html", {**ctx, "error": "This account is disabled. Contact the CA administrator."},
-                                          status_code=403)
+        return _login_page(request, login, next, "This account is disabled. Contact your CA administrator.", status_code=403)
 
-    clear_failures(ip, email)
+    clear_failures(ip, login)
     user.last_login_at = datetime.datetime.now(datetime.timezone.utc)
     db.commit()
-    target = "/account/password" if user.must_change_password else safe_next(next)
+    if user.must_change_password:
+        target = "/account/password"
+    elif next and (user.is_admin or not next.startswith("/admin")):
+        target = next
+    else:
+        target = home_for(user)
     response = RedirectResponse(target, status_code=302)
     _set_user_cookie(response, user)
+    response.delete_cookie(LEGACY_ADMIN_COOKIE, httponly=True, secure=True, samesite="lax")
+    return response
+
+
+def signed_out(notice: str = "signed-out") -> RedirectResponse:
+    response = RedirectResponse(f"/login?notice={notice}", status_code=302)
+    for cookie in (USER_COOKIE, LEGACY_ADMIN_COOKIE):
+        response.delete_cookie(cookie, httponly=True, secure=True, samesite="lax")
     return response
 
 
 @router.get("/logout")
 async def logout():
-    response = RedirectResponse("/login", status_code=302)
-    response.delete_cookie(USER_COOKIE, httponly=True, secure=True, samesite="lax")
-    return response
+    return signed_out()
 
 
 @router.get("/account/password", response_class=HTMLResponse)
@@ -85,16 +112,16 @@ async def change_password(request: Request, current_password: str = Form(...), n
     def fail(msg, code=400):
         return templates.TemplateResponse("account_password.html", {"request": request, "user": user, "error": msg, "done": False},
                                           status_code=code)
-    if login_blocked(ip, user.email):
+    if login_blocked(ip, user.username):
         return fail("Too many failed attempts. Wait a few minutes and try again.", 429)
     if not verify_password(current_password, user.password_hash):
-        record_failure(ip, user.email)
+        record_failure(ip, user.username)
         return fail("Your current password is not correct.", 401)
     if new_password != confirm_password:
         return fail("The new passwords don't match.")
     if new_password == current_password:
         return fail("Choose a password different from the current one.")
-    problem = password_problem(new_password, user.email)
+    problem = password_problem(new_password, user.username, user.email)
     if problem:
         return fail(problem)
 
@@ -189,7 +216,7 @@ async def submit_csr(
         user_id=user.id,
         # Who is asking comes from the signed-in account, not the form.
         requester_name=user.name,
-        requester_email=user.email,
+        requester_email=user.email or "",
         requester_department=(requester_department.strip() or user.department or "")[:255],
         purpose=purpose.strip()[:2000],
         csr_pem=csr_pem,
@@ -271,9 +298,8 @@ async def download_cert(tracking_id: str, request: Request, format: str = "crt",
 
 
 def _guide_access(request: Request, db: Session) -> None:
-    """Guides: for signed-in users, and for the admin (linked from the admin menu)."""
-    if not is_admin(request):
-        require_user(request, db)
+    """Guides: for any signed-in account (admins reach them from the admin menu)."""
+    require_user(request, db)
 
 
 @router.get("/trust", response_class=HTMLResponse)

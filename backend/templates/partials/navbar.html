@@ -1,0 +1,151 @@
+{#- Shared top navigation for the admin area and the portal.
+    Set `area` ('admin' or 'portal') before including. Desktop: menus with
+    dropdown submenus (click to open, keyboard accessible: Bootstrap dropdowns).
+    Below 992px: one collapsible panel, submenus open in place. -#}
+{% set me = request.state.user %}
+{% set path = request.url.path %}
+{% set pending = request.state.pending_count or 0 %}
+
+{% macro item(href, icon, label, desc='', is_active=False, badge=0, extra='') -%}
+<li>
+  <a class="dropdown-item cl-menu-item {{ 'active' if is_active }}" href="{{ href }}" {% if is_active %}aria-current="page"{% endif %} {{ extra | safe }}>
+    <span class="cl-menu-icon" aria-hidden="true"><i class="bi {{ icon }}"></i></span>
+    <span class="cl-menu-text">
+      <span class="cl-menu-label">{{ label }}{% if badge %}<span class="cl-count-badge ms-2" aria-label="{{ badge }} waiting">{{ badge }}</span>{% endif %}</span>
+      {% if desc %}<span class="cl-menu-desc">{{ desc }}</span>{% endif %}
+    </span>
+  </a>
+</li>
+{%- endmacro %}
+
+<a class="cl-skip-link" href="#main">Skip to content</a>
+<header class="cl-topnav" id="clTopnav">
+  <nav class="navbar navbar-expand-lg cl-navbar" aria-label="Main">
+    <div class="{{ 'container-xxl' if area == 'admin' else 'container' }} cl-navbar-inner">
+
+      <a class="cl-navbrand" href="{{ '/admin/dashboard' if area == 'admin' else ('/' if me else '/login') }}">
+        <span class="cl-navbrand-mark" aria-hidden="true"><i class="bi bi-shield-lock-fill"></i></span>
+        <span class="cl-navbrand-name">CertLedger</span>
+        {% if area == 'admin' %}<span class="cl-area-pill">Admin</span>{% endif %}
+      </a>
+
+      <button class="navbar-toggler cl-navtoggle" type="button" data-bs-toggle="collapse" data-bs-target="#clNavMenu"
+              aria-controls="clNavMenu" aria-expanded="false" aria-label="Open menu">
+        <i class="bi bi-list cl-navtoggle-open" aria-hidden="true"></i>
+        <i class="bi bi-x-lg cl-navtoggle-close" aria-hidden="true"></i>
+        {% if area == 'admin' and pending %}<span class="cl-navtoggle-dot" aria-hidden="true"></span>{% endif %}
+      </button>
+
+      <div class="collapse navbar-collapse" id="clNavMenu">
+        <ul class="navbar-nav cl-navmenu me-auto">
+        {% if area == 'admin' %}
+          {% set in_certs = active in ('pending', 'certificates', 'issue') %}
+          {% set in_ca = active in ('ca_info', 'backup') %}
+          <li class="nav-item">
+            <a class="nav-link cl-navlink {{ 'active' if active == 'dashboard' }}" href="/admin/dashboard" {% if active == 'dashboard' %}aria-current="page"{% endif %}>
+              <i class="bi bi-speedometer2" aria-hidden="true"></i>Dashboard</a>
+          </li>
+          <li class="nav-item dropdown">
+            <button class="nav-link cl-navlink dropdown-toggle {{ 'active' if in_certs }}" type="button" data-bs-toggle="dropdown" aria-expanded="false">
+              <i class="bi bi-patch-check" aria-hidden="true"></i>Certificates
+              {% if pending %}<span class="cl-count-badge" aria-label="{{ pending }} pending">{{ pending }}</span>{% endif %}
+            </button>
+            <ul class="dropdown-menu cl-menu">
+              {{ item('/admin/pending', 'bi-hourglass-split', 'Pending requests', 'Review and sign submitted requests', active == 'pending', pending) }}
+              {{ item('/admin/certificates', 'bi-journal-text', 'All certificates', 'Search, inspect, revoke', active == 'certificates') }}
+              {{ item('/admin/issue', 'bi-plus-circle', 'Issue certificate', 'Create a key and certificate directly', active == 'issue') }}
+              <li><hr class="dropdown-divider"></li>
+              {{ item('/admin/crl.pem', 'bi-file-earmark-x', 'Download CRL', 'Current revocation list (PEM)', False, 0, 'download="crl.pem"') }}
+            </ul>
+          </li>
+          <li class="nav-item">
+            <a class="nav-link cl-navlink {{ 'active' if active == 'users' }}" href="/admin/users" {% if active == 'users' %}aria-current="page"{% endif %}>
+              <i class="bi bi-people" aria-hidden="true"></i>Users</a>
+          </li>
+          <li class="nav-item dropdown">
+            <button class="nav-link cl-navlink dropdown-toggle {{ 'active' if in_ca }}" type="button" data-bs-toggle="dropdown" aria-expanded="false">
+              <i class="bi bi-award" aria-hidden="true"></i>Authority
+            </button>
+            <ul class="dropdown-menu cl-menu">
+              {{ item('/admin/ca-info', 'bi-award-fill', 'CA information', 'Certificate, fingerprints, validity', active == 'ca_info') }}
+              {{ item('/admin/backup', 'bi-safe', 'CA backup', 'Encrypted backup and restore', active == 'backup') }}
+              <li><hr class="dropdown-divider"></li>
+              {{ item('/mtls', 'bi-shield-lock', 'mTLS guide', 'Set up client-certificate authentication') }}
+              {{ item('/trust', 'bi-pc-display', 'Trust store guide', 'Install the CA certificate on devices') }}
+            </ul>
+          </li>
+        {% elif me %}
+          {% set in_certs = path in ('/generate', '/submit', '/status') or path.startswith('/status/') %}
+          {% set in_guides = path in ('/trust', '/mtls') %}
+          <li class="nav-item">
+            <a class="nav-link cl-navlink {{ 'active' if path == '/' }}" href="/" {% if path == '/' %}aria-current="page"{% endif %}>
+              <i class="bi bi-house" aria-hidden="true"></i>Home</a>
+          </li>
+          <li class="nav-item dropdown">
+            <button class="nav-link cl-navlink dropdown-toggle {{ 'active' if in_certs }}" type="button" data-bs-toggle="dropdown" aria-expanded="false">
+              <i class="bi bi-patch-check" aria-hidden="true"></i>Certificates
+            </button>
+            <ul class="dropdown-menu cl-menu">
+              {{ item('/generate', 'bi-magic', 'Generate CSR', 'Create a key and request in your browser', path == '/generate') }}
+              {{ item('/submit', 'bi-upload', 'Submit CSR', 'Upload a request you already have', path == '/submit') }}
+              <li><hr class="dropdown-divider"></li>
+              {{ item('/status', 'bi-card-checklist', 'My certificates', 'Status and downloads', path.startswith('/status')) }}
+            </ul>
+          </li>
+          <li class="nav-item dropdown">
+            <button class="nav-link cl-navlink dropdown-toggle {{ 'active' if in_guides }}" type="button" data-bs-toggle="dropdown" aria-expanded="false">
+              <i class="bi bi-book" aria-hidden="true"></i>Guides
+            </button>
+            <ul class="dropdown-menu cl-menu">
+              {{ item('/trust', 'bi-pc-display', 'Trust store', 'Install the CA certificate on devices', path == '/trust') }}
+              {{ item('/mtls', 'bi-shield-lock', 'mTLS guide', 'Client-certificate authentication', path == '/mtls') }}
+            </ul>
+          </li>
+        {% endif %}
+        </ul>
+
+        <ul class="navbar-nav cl-navmenu cl-navmenu-end">
+          <li class="nav-item">
+            <a class="nav-link cl-navlink cl-navlink-quiet" href="/ca.crt" title="Download the CA certificate">
+              <i class="bi bi-download" aria-hidden="true"></i><span>CA certificate</span></a>
+          </li>
+          {% if me %}
+          <li class="nav-item dropdown">
+            <button class="nav-link cl-usermenu-btn dropdown-toggle" type="button" data-bs-toggle="dropdown" aria-expanded="false"
+                    aria-label="Account menu for {{ me.name }}">
+              <span class="cl-avatar" aria-hidden="true">{{ me.name[:1] | upper }}</span>
+              <span class="cl-usermenu-name">
+                <span class="cl-usermenu-full">{{ me.name }}</span>
+                <span class="cl-usermenu-role">{{ 'Administrator' if me.is_admin else 'User' }}</span>
+              </span>
+            </button>
+            <ul class="dropdown-menu dropdown-menu-lg-end cl-menu cl-menu-account">
+              <li class="cl-menu-header">
+                <span class="fw-semibold d-block">{{ me.name }}</span>
+                <span class="text-muted small">Signed in as <span class="font-monospace">{{ me.username }}</span></span>
+              </li>
+              <li><hr class="dropdown-divider"></li>
+              {{ item('/account/password', 'bi-key', 'Change password', '', path == '/account/password') }}
+              {% if me.is_admin %}
+                {% if area == 'admin' %}
+                {{ item('/', 'bi-house', 'User portal', 'Request certificates for yourself') }}
+                {% else %}
+                {{ item('/admin/dashboard', 'bi-speedometer2', 'Administration', 'Manage the CA', False, pending) }}
+                {% endif %}
+              {% endif %}
+              <li><hr class="dropdown-divider"></li>
+              <li><a class="dropdown-item cl-menu-item cl-menu-danger" href="/logout">
+                <span class="cl-menu-icon" aria-hidden="true"><i class="bi bi-box-arrow-right"></i></span>
+                <span class="cl-menu-text"><span class="cl-menu-label">Sign out</span></span></a></li>
+            </ul>
+          </li>
+          {% else %}
+          <li class="nav-item">
+            <a class="btn btn-primary btn-sm cl-signin-btn" href="/login"><i class="bi bi-box-arrow-in-right me-1" aria-hidden="true"></i>Sign in</a>
+          </li>
+          {% endif %}
+        </ul>
+      </div>
+    </div>
+  </nav>
+</header>

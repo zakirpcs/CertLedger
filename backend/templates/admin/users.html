@@ -9,9 +9,9 @@
 {% block content %}
 <div class="d-flex align-items-end justify-content-between flex-wrap gap-3 mb-4">
   <div>
-    <h3 class="fw-bold mb-1"><i class="bi bi-people-fill text-primary me-2"></i>Portal Users
+    <h3 class="fw-bold mb-1"><i class="bi bi-people-fill text-primary me-2"></i>Users
       <span class="text-muted fs-6 fw-normal ms-1">{{ total }} account{{ '' if total == 1 else 's' }}</span></h3>
-    <p class="text-muted mb-0">Only these people can sign in to the certificate portal. Each sees only their own requests and certificates.</p>
+    <p class="text-muted mb-0">Everyone who can sign in to CertLedger. Users see only their own requests and certificates; administrators manage the CA.</p>
   </div>
   <a href="/admin/users/new" class="btn btn-primary"><i class="bi bi-person-plus me-2"></i>Add user</a>
 </div>
@@ -25,7 +25,7 @@
 {% if temp_password %}
 <div class="card border-warning shadow-sm mb-4" id="tempPasswordCard">
   <div class="card-body">
-    <div class="fw-semibold mb-2"><i class="bi bi-key-fill text-warning me-2"></i>Temporary password for {{ temp_for.name }} ({{ temp_for.email }})</div>
+    <div class="fw-semibold mb-2"><i class="bi bi-key-fill text-warning me-2"></i>Temporary password for {{ temp_for.name }} ({{ temp_for.username }})</div>
     <div class="d-flex align-items-center gap-2 flex-wrap mb-2">
       <code class="fs-5 px-3 py-2 bg-light border rounded user-select-all" id="tempPassword">{{ temp_password }}</code>
       <button type="button" class="btn btn-sm btn-outline-secondary" data-copy="#tempPassword"><i class="bi bi-clipboard me-1"></i>Copy</button>
@@ -41,11 +41,11 @@
     <form method="get" action="/admin/users" class="d-flex flex-wrap align-items-center gap-3" role="search">
       <div class="cl-search-input flex-grow-1" style="min-width: 240px">
         <i class="bi bi-search"></i>
-        <input type="search" class="form-control" name="q" value="{{ q }}" placeholder="Search name, email or department" aria-label="Search users">
+        <input type="search" class="form-control" name="q" value="{{ q }}" placeholder="Search name, username, email or department" aria-label="Search users">
       </div>
       {% if status %}<input type="hidden" name="status" value="{{ status }}">{% endif %}
       <div class="d-flex gap-2 flex-wrap" role="group" aria-label="Filter by status">
-        {% for key, label in [('', 'All'), ('active', 'Active'), ('invited', 'Invited'), ('disabled', 'Disabled')] %}
+        {% for key, label in [('', 'All'), ('admins', 'Admins'), ('active', 'Active'), ('invited', 'Invited'), ('disabled', 'Disabled')] %}
         {% set n = total if not key else tally[key] %}
         <a href="/admin/users?{{ 'status=' ~ key if key else '' }}{{ ('&' if key else '') ~ 'q=' ~ q|urlencode if q else '' }}"
            class="btn btn-sm {{ 'btn-primary' if status == key else 'btn-outline-secondary' }}" {% if status == key %}aria-current="true"{% endif %}>
@@ -62,10 +62,11 @@
 <div class="card shadow-sm border-0">
   {% if users %}
   <div class="table-responsive">
-    <table class="table table-hover mb-0 align-middle">
+    <table class="table table-hover mb-0 align-middle cl-stack">
       <thead class="table-light">
         <tr>
           <th>User</th>
+          <th>Role</th>
           <th>Department</th>
           <th>Status</th>
           <th class="text-center">Certificates</th>
@@ -82,11 +83,12 @@
             <div class="d-flex align-items-center gap-2">
               <span class="cl-avatar {{ 'cl-avatar-off' if st == 'disabled' else '' }}" aria-hidden="true">{{ u.name[:1] | upper }}</span>
               <div>
-                <strong class="d-block small">{{ u.name }}</strong>
-                <span class="text-muted smaller">{{ u.email }}</span>
+                <strong class="d-block small">{{ u.name }}{% if me and u.id == me.id %} <span class="text-muted fw-normal">(you)</span>{% endif %}</strong>
+                <span class="text-muted smaller"><span class="font-monospace">{{ u.username }}</span>{% if u.email %} · {{ u.email }}{% endif %}</span>
               </div>
             </div>
           </td>
+          <td>{% if u.is_admin %}<span class="badge cl-role-admin"><i class="bi bi-shield-check me-1" aria-hidden="true"></i>ADMIN</span>{% else %}<span class="small">User</span>{% endif %}</td>
           <td class="small">{{ u.department or '—' }}</td>
           <td>
             {% if st == 'disabled' %}<span class="badge bg-secondary">DISABLED</span>
@@ -97,6 +99,10 @@
           <td class="small text-muted text-nowrap">{{ u.created_at.strftime('%Y-%m-%d') if u.created_at else '—' }}</td>
           <td class="small text-muted text-nowrap">{{ u.last_login_at.strftime('%Y-%m-%d %H:%M') if u.last_login_at else 'never' }}</td>
           <td class="text-end text-nowrap">
+            <a href="/admin/users/{{ u.id }}/edit" class="btn btn-sm btn-outline-primary" title="Edit" aria-label="Edit {{ u.name }}"><i class="bi bi-pencil"></i></a>
+            {% if me and u.id == me.id %}
+            <a href="/account/password" class="btn btn-sm btn-outline-secondary" title="Change your password" aria-label="Change your password"><i class="bi bi-key"></i></a>
+            {% else %}
             <form method="post" action="/admin/users/{{ u.id }}/reset" class="d-inline">
               <button type="button" class="btn btn-sm btn-outline-secondary" title="Reset password" aria-label="Reset password for {{ u.name }}"
                       data-confirm-msg="Reset the password for {{ u.name }}? A new temporary password will be shown, and they will be signed out." data-confirm-type="warning">
@@ -121,6 +127,7 @@
                 <i class="bi bi-trash"></i>
               </button>
             </form>
+            {% endif %}
           </td>
         </tr>
         {% endfor %}
@@ -139,7 +146,7 @@
   </div>
   {% endif %}
 </div>
-<p class="small text-muted mt-3 mb-0"><i class="bi bi-info-circle me-1"></i>Disabling or deleting an account stops portal access only.
+<p class="small text-muted mt-3 mb-0"><i class="bi bi-info-circle me-1"></i>Disabling or deleting an account stops sign-in only.
   To stop a certificate from working, revoke it under <a href="/admin/certificates">All Certificates</a>.</p>
 {% endblock %}
 

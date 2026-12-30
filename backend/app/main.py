@@ -53,11 +53,58 @@ def _migrate() -> None:
                               "ON certificate_requests (user_id)"))
 
 
+    users = {c["name"]: c for c in inspect(engine).get_columns("users")}
+    with engine.begin() as conn:
+        if "role" not in users:
+            conn.execute(text("ALTER TABLE users ADD COLUMN role VARCHAR(20) NOT NULL DEFAULT 'user'"))
+        if "username" not in users:
+            # Existing accounts get the part of their email before the @ as
+            # their username (with the id added where two would clash).
+            conn.execute(text("ALTER TABLE users ADD COLUMN username VARCHAR(64)"))
+            conn.execute(text(r"""
+                UPDATE users u SET username = CASE
+                    WHEN base = '' OR base = 'admin'
+                      OR (SELECT count(*) FROM users v
+                          WHERE regexp_replace(lower(split_part(v.email, '@', 1)), '[^a-z0-9._-]', '', 'g') = base) > 1
+                    THEN left(base, 50) || u.id ELSE left(base, 64) END
+                FROM (SELECT id, regexp_replace(lower(split_part(email, '@', 1)), '[^a-z0-9._-]', '', 'g') AS base
+                      FROM users) b
+                WHERE b.id = u.id"""))
+            conn.execute(text("UPDATE users SET username = 'user' || id WHERE username IS NULL OR username = ''"))
+            conn.execute(text("ALTER TABLE users ALTER COLUMN username SET NOT NULL"))
+            conn.execute(text("CREATE UNIQUE INDEX IF NOT EXISTS ix_users_username ON users (username)"))
+        if not users["email"]["nullable"]:
+            conn.execute(text("ALTER TABLE users ALTER COLUMN email DROP NOT NULL"))
+
+
+def _ensure_admin() -> None:
+    """First start (or upgrade from the shared admin password): create the
+    administrator account "admin" with ADMIN_PASSWORD as its first password.
+
+    Runs only while no administrator account exists, so ADMIN_PASSWORD is an
+    initial password: once the account exists, changing .env changes nothing.
+    """
+    from .database import SessionLocal
+    from .models import User
+    from .auth import ADMIN_PASSWORD, hash_password
+    with SessionLocal() as db:
+        if db.query(User).filter(User.role == "admin").first():
+            return
+        username = "admin"
+        if db.query(User).filter(User.username == username).first():
+            username = "ca-admin"
+        db.add(User(name="CA Administrator", username=username, role="admin",
+                    password_hash=hash_password(ADMIN_PASSWORD), must_change_password=False))
+        db.commit()
+        print(f"Created administrator account '{username}' (first password: ADMIN_PASSWORD).", flush=True)
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     _verify_secure_config()
     Base.metadata.create_all(bind=engine)
     _migrate()
+    _ensure_admin()
     yield
 
 
@@ -73,6 +120,7 @@ app = FastAPI(
 async def _default_user(request: Request, call_next):
     # Templates read request.state.user; portal pages set it once they know.
     request.state.user = None
+    request.state.pending_count = 0
     return await call_next(request)
 
 

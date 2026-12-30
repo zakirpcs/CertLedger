@@ -1,19 +1,24 @@
 {% extends "admin/base_admin.html" %}
-{% block title %}Add User{% endblock %}
+{% block title %}{{ 'Edit User' if editing else 'Add User' }}{% endblock %}
 {% set active = 'users' %}
 
 {% block breadcrumb %}
 <li class="breadcrumb-item"><a href="/admin/users">Users</a></li>
-<li class="breadcrumb-item active">Add user</li>
+<li class="breadcrumb-item active">{{ 'Edit ' ~ editing.name if editing else 'Add user' }}</li>
 {% endblock %}
 
 {% block content %}
 <div class="row justify-content-center">
   <div class="col-lg-8 col-xl-7">
     <div class="mb-4">
+      {% if editing %}
+      <h3 class="fw-bold mb-1"><i class="bi bi-pencil-square text-primary me-2"></i>Edit User</h3>
+      <p class="text-muted mb-0">Change {{ editing.name }}'s details or role. To set a new password, use Reset password in the users list.</p>
+      {% else %}
       <h3 class="fw-bold mb-1"><i class="bi bi-person-plus-fill text-primary me-2"></i>Add User</h3>
-      <p class="text-muted mb-0">Create a portal account. The person signs in with their email and a temporary password,
+      <p class="text-muted mb-0">Create an account. The person signs in with their username (or email) and a temporary password,
         then chooses their own.</p>
+      {% endif %}
     </div>
 
     {% if errors %}
@@ -22,24 +27,36 @@
     </div>
     {% endif %}
 
-    <form method="post" action="/admin/users" class="card shadow-sm border-0" autocomplete="off" novalidate id="userForm">
+    {% set first_error = (['name', 'username', 'email', 'role', 'password', 'confirm_password'] | select('in', errors) | list | first) if errors else none %}
+    <form method="post" action="{{ '/admin/users/' ~ editing.id ~ '/edit' if editing else '/admin/users' }}"
+          class="card shadow-sm border-0" autocomplete="off" novalidate id="userForm">
       <div class="card-body p-4">
 
         <h6 class="text-uppercase text-muted small fw-semibold mb-3">Account details</h6>
         <div class="mb-3">
           <label class="form-label fw-semibold" for="fName">Full name <span class="text-danger">*</span></label>
           <input class="form-control {{ 'is-invalid' if errors.name }}" id="fName" name="name" value="{{ form.name or '' }}"
-                 required maxlength="255" autocomplete="off" {% if not form.name or errors.name %}autofocus{% endif %}
+                 required maxlength="255" autocomplete="off" {% if first_error == 'name' or (not errors and not editing) %}autofocus{% endif %}
                  {% if errors.name %}aria-describedby="fNameErr"{% endif %}>
           {% if errors.name %}<div class="invalid-feedback" id="fNameErr">{{ errors.name }}</div>{% endif %}
         </div>
-        <div class="mb-3">
-          <label class="form-label fw-semibold" for="fEmail">Email <span class="text-danger">*</span></label>
-          <input class="form-control {{ 'is-invalid' if errors.email }}" id="fEmail" name="email" type="email" value="{{ form.email or '' }}"
-                 required maxlength="255" autocomplete="off" aria-describedby="{{ 'fEmailErr' if errors.email else 'fEmailHelp' }}"
-                 {% if errors.email and not errors.name %}autofocus{% endif %}>
-          {% if errors.email %}<div class="invalid-feedback" id="fEmailErr">{{ errors.email }}</div>
-          {% else %}<div class="form-text" id="fEmailHelp">They sign in with this address. Requests they submit carry it.</div>{% endif %}
+        <div class="row g-3 mb-3">
+          <div class="col-md-6">
+            <label class="form-label fw-semibold" for="fUser">Username <span class="text-danger">*</span></label>
+            <input class="form-control font-monospace {{ 'is-invalid' if errors.username }}" id="fUser" name="username" value="{{ form.username or '' }}"
+                   required maxlength="32" pattern="[a-z0-9][a-z0-9._\-]{1,31}" autocomplete="off" autocapitalize="none" spellcheck="false"
+                   aria-describedby="{{ 'fUserErr' if errors.username else 'fUserHelp' }}" {% if first_error == 'username' %}autofocus{% endif %}>
+            {% if errors.username %}<div class="invalid-feedback" id="fUserErr">{{ errors.username }}</div>
+            {% else %}<div class="form-text" id="fUserHelp">Used to sign in. Lower-case letters, digits, dots, dashes and underscores.</div>{% endif %}
+          </div>
+          <div class="col-md-6">
+            <label class="form-label fw-semibold" for="fEmail">Email <span class="text-muted fw-normal">(optional)</span></label>
+            <input class="form-control {{ 'is-invalid' if errors.email }}" id="fEmail" name="email" type="email" value="{{ form.email or '' }}"
+                   maxlength="255" autocomplete="off" aria-describedby="{{ 'fEmailErr' if errors.email else 'fEmailHelp' }}"
+                   {% if first_error == 'email' %}autofocus{% endif %}>
+            {% if errors.email %}<div class="invalid-feedback" id="fEmailErr">{{ errors.email }}</div>
+            {% else %}<div class="form-text" id="fEmailHelp">They can sign in with it too. Shown on their certificate requests.</div>{% endif %}
+          </div>
         </div>
         <div class="mb-4">
           <label class="form-label fw-semibold" for="fDept">Department</label>
@@ -48,38 +65,75 @@
         </div>
 
         <hr class="my-4">
-        <h6 class="text-uppercase text-muted small fw-semibold mb-3">Temporary password</h6>
-        <div class="d-flex flex-column gap-2 mb-3" role="radiogroup" aria-label="Temporary password">
-          <label class="form-check border rounded p-3 ps-5 mb-0">
-            <input class="form-check-input" type="radio" name="password_mode" value="generate" {% if form.password_mode != 'set' %}checked{% endif %}>
-            <span class="fw-semibold">Generate one</span> <span class="badge bg-primary-subtle text-primary-emphasis ms-1">Recommended</span>
-            <span class="d-block small text-muted">A random password is shown once on the next page for you to pass on.</span>
-          </label>
-          <label class="form-check border rounded p-3 ps-5 mb-0">
-            <input class="form-check-input" type="radio" name="password_mode" value="set" {% if form.password_mode == 'set' %}checked{% endif %}>
-            <span class="fw-semibold">Set one myself</span>
-            <span class="d-block small text-muted">At least 10 characters, not the email address.</span>
-          </label>
-        </div>
-        <div class="row g-3 mb-2" id="setPasswordFields" {% if form.password_mode != 'set' %}hidden{% endif %}>
-          <div class="col-md-6">
-            <label class="form-label fw-semibold" for="fPass">Password</label>
-            <input class="form-control {{ 'is-invalid' if errors.password }}" id="fPass" name="password" type="password" minlength="10"
-                   autocomplete="new-password" {% if errors.password %}aria-describedby="fPassErr" autofocus{% endif %}>
-            {% if errors.password %}<div class="invalid-feedback" id="fPassErr">{{ errors.password }}</div>{% endif %}
+        <fieldset>
+          <legend class="text-uppercase text-muted small fw-semibold mb-3">Role</legend>
+          {% if errors.role %}<div class="alert alert-danger py-2 small" role="alert" id="fRoleErr"><i class="bi bi-exclamation-triangle-fill me-1"></i>{{ errors.role }}</div>{% endif %}
+          <div class="row g-2 mb-1">
+            <div class="col-md-6">
+              <label class="form-check border rounded p-3 ps-5 mb-0 h-100">
+                <input class="form-check-input" type="radio" name="role" value="user" {% if form.role != 'admin' %}checked{% endif %}
+                       {% if is_self %}disabled{% endif %}>
+                <span class="fw-semibold">User</span>
+                <span class="d-block small text-muted">Requests certificates and downloads their own. Sees nothing else.</span>
+              </label>
+            </div>
+            <div class="col-md-6">
+              <label class="form-check border rounded p-3 ps-5 mb-0 h-100">
+                <input class="form-check-input" type="radio" name="role" value="admin" {% if form.role == 'admin' %}checked{% endif %}
+                       {% if is_self %}disabled{% endif %}>
+                <span class="fw-semibold">Administrator</span>
+                <span class="d-block small text-muted">Full control: approves, issues and revokes certificates, manages users and backups.</span>
+              </label>
+            </div>
           </div>
-          <div class="col-md-6">
-            <label class="form-label fw-semibold" for="fPass2">Repeat password</label>
-            <input class="form-control {{ 'is-invalid' if errors.confirm_password }}" id="fPass2" name="confirm_password" type="password"
-                   minlength="10" autocomplete="new-password" {% if errors.confirm_password %}aria-describedby="fPass2Err" autofocus{% endif %}>
-            {% if errors.confirm_password %}<div class="invalid-feedback" id="fPass2Err">{{ errors.confirm_password }}</div>{% endif %}
+          {% if is_self %}
+          <input type="hidden" name="role" value="{{ form.role }}">
+          <p class="small text-muted mb-0 mt-2"><i class="bi bi-info-circle me-1"></i>You can't change your own role.</p>
+          {% endif %}
+        </fieldset>
+
+        {% if not editing %}
+        <hr class="my-4">
+        <fieldset>
+          <legend class="text-uppercase text-muted small fw-semibold mb-3">Temporary password</legend>
+          <div class="d-flex flex-column gap-2 mb-3">
+            <label class="form-check border rounded p-3 ps-5 mb-0">
+              <input class="form-check-input" type="radio" name="password_mode" value="generate" {% if form.password_mode != 'set' %}checked{% endif %}>
+              <span class="fw-semibold">Generate one</span> <span class="badge bg-primary-subtle text-primary-emphasis ms-1">Recommended</span>
+              <span class="d-block small text-muted">A random password is shown once on the next page for you to pass on.</span>
+            </label>
+            <label class="form-check border rounded p-3 ps-5 mb-0">
+              <input class="form-check-input" type="radio" name="password_mode" value="set" {% if form.password_mode == 'set' %}checked{% endif %}>
+              <span class="fw-semibold">Set one myself</span>
+              <span class="d-block small text-muted">At least 10 characters, not the username or email address.</span>
+            </label>
           </div>
-        </div>
-        <p class="small text-muted mb-0"><i class="bi bi-shield-lock me-1"></i>Either way, they must replace it with their own password the first time they sign in.</p>
+          <div class="row g-3 mb-2" id="setPasswordFields" {% if form.password_mode != 'set' %}hidden{% endif %}>
+            <div class="col-md-6">
+              <label class="form-label fw-semibold" for="fPass">Password</label>
+              <input class="form-control {{ 'is-invalid' if errors.password }}" id="fPass" name="password" type="password" minlength="10"
+                     autocomplete="new-password" {% if errors.password %}aria-describedby="fPassErr"{% endif %} {% if first_error == 'password' %}autofocus{% endif %}>
+              {% if errors.password %}<div class="invalid-feedback" id="fPassErr">{{ errors.password }}</div>{% endif %}
+            </div>
+            <div class="col-md-6">
+              <label class="form-label fw-semibold" for="fPass2">Repeat password</label>
+              <input class="form-control {{ 'is-invalid' if errors.confirm_password }}" id="fPass2" name="confirm_password" type="password"
+                     minlength="10" autocomplete="new-password" {% if errors.confirm_password %}aria-describedby="fPass2Err"{% endif %}
+                     {% if first_error == 'confirm_password' %}autofocus{% endif %}>
+              {% if errors.confirm_password %}<div class="invalid-feedback" id="fPass2Err">{{ errors.confirm_password }}</div>{% endif %}
+            </div>
+          </div>
+          <p class="small text-muted mb-0"><i class="bi bi-shield-lock me-1"></i>Either way, they must replace it with their own password the first time they sign in.</p>
+        </fieldset>
+        {% endif %}
       </div>
       <div class="card-footer bg-transparent d-flex justify-content-end gap-2 py-3">
         <a href="/admin/users" class="btn btn-outline-secondary">Cancel</a>
+        {% if editing %}
+        <button type="submit" class="btn btn-primary px-4"><i class="bi bi-check-lg me-2"></i>Save changes</button>
+        {% else %}
         <button type="submit" class="btn btn-primary px-4"><i class="bi bi-person-plus me-2"></i>Create user</button>
+        {% endif %}
       </div>
     </form>
   </div>
@@ -89,10 +143,21 @@
 {% block scripts %}
 <script>
   const fields = document.getElementById('setPasswordFields');
-  document.querySelectorAll('input[name="password_mode"]').forEach((r) => r.addEventListener('change', () => {
+  if (fields) document.querySelectorAll('input[name="password_mode"]').forEach((r) => r.addEventListener('change', () => {
     const set = document.querySelector('input[name="password_mode"]:checked').value === 'set';
     fields.hidden = !set;
     if (set) document.getElementById('fPass').focus();
   }));
+  // Suggest a username from the name while the username is untouched (new accounts only).
+  const nameEl = document.getElementById('fName'), userEl = document.getElementById('fUser');
+  if (!{{ 'true' if editing else 'false' }} && !userEl.value) {
+    let touched = false;
+    userEl.addEventListener('input', () => { touched = true; });
+    nameEl.addEventListener('input', () => {
+      if (touched) return;
+      const parts = nameEl.value.toLowerCase().normalize('NFKD').replace(/[^a-z0-9 ]/g, '').trim().split(/\s+/).filter(Boolean);
+      userEl.value = parts.length > 1 ? (parts[0] + '.' + parts[parts.length - 1]).slice(0, 32) : (parts[0] || '').slice(0, 32);
+    });
+  }
 </script>
 {% endblock %}

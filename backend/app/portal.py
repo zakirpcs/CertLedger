@@ -1,17 +1,20 @@
-"""Portal (non-admin) sign-in: who is signed in, and page protection.
+"""Sign-in for everyone: who is signed in, and page protection.
 
-Every portal page needs a signed-in user; the admin creates the accounts. The
-CA certificate and the CRL stay public (see routers/user.py), because servers
+Users and administrators sign in on the same page (/login). Portal pages need
+any signed-in account; admin pages need one with the admin role. The CA
+certificate and the CRL stay public (see routers/user.py), because servers
 must fetch them unattended.
 """
 import time
 from urllib.parse import quote
 
-from fastapi import Request, HTTPException
+from fastapi import Request, HTTPException, Depends
 from sqlalchemy.orm import Session
 
-from .auth import USER_COOKIE, load_user_token, verify_session_token
-from .models import User
+from .auth import USER_COOKIE, load_user_token, token_matches
+from .database import get_db
+from .models import User, CertificateRequest, CertStatus
+from sqlalchemy import func
 
 PASSWORD_PAGE = "/account/password"
 
@@ -22,17 +25,11 @@ def current_user(request: Request, db: Session) -> User | None:
     token = request.cookies.get(USER_COOKIE)
     loaded = load_user_token(token) if token else None
     if loaded:
-        uid, epoch = loaded
-        candidate = db.get(User, uid)
-        if candidate and candidate.is_active and candidate.session_epoch == epoch:
+        candidate = db.get(User, loaded[0])
+        if candidate and candidate.is_active and token_matches(loaded, candidate):
             user = candidate
     request.state.user = user
     return user
-
-
-def is_admin(request: Request) -> bool:
-    token = request.cookies.get("session")
-    return bool(token and verify_session_token(token))
 
 
 def login_redirect(request: Request) -> HTTPException:
@@ -47,6 +44,21 @@ def require_user(request: Request, db: Session, allow_password_change_pending: b
     if user.must_change_password and not allow_password_change_pending:
         raise HTTPException(status_code=302, headers={"Location": PASSWORD_PAGE})
     return user
+
+
+def require_admin(request: Request, db: Session = Depends(get_db)) -> User:
+    """Dependency for admin pages: a signed-in account with the admin role."""
+    user = require_user(request, db)
+    if not user.is_admin:
+        raise HTTPException(status_code=302, headers={"Location": "/"})
+    # For the menu badge on every admin page.
+    request.state.pending_count = db.query(func.count(CertificateRequest.id)).filter(
+        CertificateRequest.status == CertStatus.PENDING).scalar()
+    return user
+
+
+def home_for(user: User) -> str:
+    return "/admin/dashboard" if user.is_admin else "/"
 
 
 def safe_next(target: str | None) -> str:

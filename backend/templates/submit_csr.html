@@ -42,7 +42,7 @@
             <div class="col-md-6">
               <div class="form-label fw-semibold">Requested by</div>
               <div class="form-control-plaintext py-1"><i class="bi bi-person-circle text-muted me-1"></i>{{ user.name }}
-                <span class="text-muted small">· {{ user.email }}</span></div>
+                <span class="text-muted small">· {{ user.email or user.username }}</span></div>
             </div>
             <div class="col-md-6">
               <label class="form-label fw-semibold" for="reqDept">Department</label>

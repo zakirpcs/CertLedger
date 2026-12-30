@@ -1,6 +1,5 @@
 import re
 import json
-import time
 import uuid
 import datetime
 from urllib.parse import urlsplit
@@ -15,8 +14,8 @@ from ..models import CertificateRequest, CertStatus, User
 from .. import backup as ca_backup
 from ..ca_ops import (ca_exists, init_ca, sign_csr, get_ca_info, generate_crl, parse_csr,
                       check_cert_type, CA_CERT_PATH, CERT_TYPES, DEFAULT_CERT_TYPE)
-from ..auth import (create_session_token, verify_session_token, check_password, hash_password,
-                    password_problem, generate_password)
+from ..auth import USER_COOKIE, hash_password, password_problem, username_problem, generate_password
+from ..portal import require_admin
 
 router = APIRouter(prefix="/admin")
 templates = Jinja2Templates(directory="templates")
@@ -32,12 +31,6 @@ REVOCATION_REASONS = [
 ]
 
 
-# --- Login brute-force throttling (in-memory; single uvicorn worker) ---
-_LOGIN_WINDOW = 300      # seconds
-_LOGIN_MAX_FAILS = 5     # failed attempts per window per client IP
-_login_fails: dict[str, list[float]] = {}
-
-
 def _client_ip(request: Request) -> str:
     # nginx sets X-Real-IP to the address it received the connection from
     # ($remote_addr). X-Forwarded-For can't be used: its first entry is
@@ -49,70 +42,16 @@ def _client_ip(request: Request) -> str:
     return request.client.host if request.client else "unknown"
 
 
-def _login_rate_limited(ip: str) -> bool:
-    now = time.time()
-    recent = [t for t in _login_fails.get(ip, []) if now - t < _LOGIN_WINDOW]
-    _login_fails[ip] = recent
-    return len(recent) >= _LOGIN_MAX_FAILS
+# --- Sign-in lives on the shared page (/login); these old addresses forward there ---
 
-
-def _record_login_failure(ip: str) -> None:
-    _login_fails.setdefault(ip, []).append(time.time())
-
-
-def get_admin(request: Request):
-    token = request.cookies.get("session")
-    if not token or not verify_session_token(token):
-        return None
-    return True
-
-
-def require_admin(request: Request):
-    if not get_admin(request):
-        raise HTTPException(status_code=302, headers={"Location": "/admin/login"})
-    return True
-
-
-# --- Auth ---
-
-@router.get("/login", response_class=HTMLResponse)
-async def login_page(request: Request):
-    if get_admin(request):
-        return RedirectResponse("/admin/dashboard", status_code=302)
-    return templates.TemplateResponse("admin/login.html", {"request": request, "error": None})
-
-
-@router.post("/login", response_class=HTMLResponse)
-async def login(request: Request, password: str = Form(...)):
-    ip = _client_ip(request)
-    if _login_rate_limited(ip):
-        return templates.TemplateResponse("admin/login.html", {
-            "request": request,
-            "error": "Too many failed attempts. Please wait a few minutes and try again.",
-        }, status_code=429)
-
-    if check_password(password):
-        _login_fails.pop(ip, None)  # reset on success
-        token = create_session_token()
-        response = RedirectResponse("/admin/dashboard", status_code=302)
-        response.set_cookie(
-            "session", token,
-            httponly=True, secure=True, samesite="lax", max_age=3600 * 8,
-        )
-        return response
-
-    _record_login_failure(ip)
-    return templates.TemplateResponse("admin/login.html", {
-        "request": request,
-        "error": "Invalid password",
-    }, status_code=401)
+@router.get("/login")
+async def login_page():
+    return RedirectResponse("/login?next=/admin/dashboard", status_code=302)
 
 
 @router.get("/logout")
 async def logout():
-    response = RedirectResponse("/admin/login", status_code=302)
-    response.delete_cookie("session", httponly=True, secure=True, samesite="lax")
-    return response
+    return RedirectResponse("/logout", status_code=302)
 
 
 # --- CA Setup ---
@@ -163,9 +102,10 @@ async def restore_ca(
         return templates.TemplateResponse("admin/setup.html", {"request": request, "error": None, "restore_error": str(e)},
                                           status_code=400)
     ca_backup.record_backup(manifest)   # the restored state is exactly what this backup holds
-    counts = manifest.get("counts", {})
-    return RedirectResponse(f"/admin/backup?restored={counts.get('certificate_requests', 0)}-{counts.get('users', 0)}",
-                            status_code=302)
+    # The accounts are now the backup's: everyone signs in again with one of them.
+    response = RedirectResponse("/login?notice=restored", status_code=302)
+    response.delete_cookie(USER_COOKIE, httponly=True, secure=True, samesite="lax")
+    return response
 
 
 # --- Dashboard ---
@@ -615,7 +555,9 @@ async def issue_certificate(request: Request, db: Session = Depends(get_db), _=D
 
 # --- Portal user accounts ---
 
-USER_FILTERS = ("active", "invited", "disabled")
+USER_FILTERS = ("active", "invited", "disabled", "admins")
+ROLES = {"user": "User", "admin": "Administrator"}
+_EMAIL_RE = re.compile(r"[^@\s]+@[^@\s]+\.[^@\s]+")
 
 
 def _user_state(u: User) -> str:
@@ -624,19 +566,24 @@ def _user_state(u: User) -> str:
     return "invited" if u.must_change_password else "active"
 
 
+def _matches(u: User, status: str) -> bool:
+    if status == "admins":
+        return u.is_admin
+    return status not in USER_FILTERS or _user_state(u) == status
+
+
 def _users_page(request: Request, db: Session, q: str = "", status: str = "", **extra):
     counts = dict(db.query(CertificateRequest.user_id, func.count(CertificateRequest.id))
                   .filter(CertificateRequest.user_id.isnot(None)).group_by(CertificateRequest.user_id).all())
-    everyone = db.query(User).order_by(User.is_active.desc(), User.name).all()
-    tally = {f: sum(1 for u in everyone if _user_state(u) == f) for f in USER_FILTERS}
+    everyone = db.query(User).order_by((User.role == "admin").desc(), User.is_active.desc(), User.name).all()
+    tally = {f: sum(1 for u in everyone if _matches(u, f)) for f in USER_FILTERS}
     q = q.strip()[:100]
     needle = q.lower()
-    users = [u for u in everyone
-             if (status not in USER_FILTERS or _user_state(u) == status)
-             and (not needle or needle in u.name.lower() or needle in u.email or needle in (u.department or "").lower())]
+    users = [u for u in everyone if _matches(u, status)
+             and (not needle or any(needle in (v or "").lower() for v in (u.name, u.username, u.email, u.department)))]
     ctx = {"request": request, "users": users, "total": len(everyone), "tally": tally, "cert_counts": counts,
            "q": q, "status": status if status in USER_FILTERS else "", "state_of": _user_state,
-           "error": None, "notice": None, "temp_password": None, "temp_for": None}
+           "me": request.state.user, "error": None, "notice": None, "temp_password": None, "temp_for": None}
     ctx.update(extra)
     return templates.TemplateResponse("admin/users.html", ctx, status_code=400 if extra.get("error") else 200)
 
@@ -646,10 +593,41 @@ async def users_list(request: Request, q: str = "", status: str = "", db: Sessio
     return _users_page(request, db, q=q, status=status)
 
 
-def _user_form(request: Request, form: dict | None = None, errors: dict | None = None, status_code: int = 200):
+def _user_form(request: Request, form: dict | None = None, errors: dict | None = None, editing: User | None = None,
+               status_code: int = 200):
     return templates.TemplateResponse("admin/user_form.html", {
-        "request": request, "form": form or {"password_mode": "generate"}, "errors": errors or {},
+        "request": request, "form": form or {"password_mode": "generate", "role": "user"}, "errors": errors or {},
+        "editing": editing, "roles": ROLES, "is_self": bool(editing and editing.id == request.state.user.id),
     }, status_code=status_code)
+
+
+def _clean_account_fields(db: Session, name: str, username: str, email: str, department: str, role: str,
+                          editing: User | None = None) -> tuple[dict, dict]:
+    form = {"name": name.strip()[:255], "username": username.strip().lower()[:64],
+            "email": email.strip().lower()[:255], "department": department.strip()[:255],
+            "role": role if role in ROLES else "user"}
+    errors = {}
+    if not form["name"]:
+        errors["name"] = "Enter the person's full name."
+    problem = username_problem(form["username"])
+    if problem:
+        errors["username"] = problem
+    else:
+        clash = db.query(User).filter(User.username == form["username"]).first()
+        if clash and clash is not editing:
+            errors["username"] = f"The username {form['username']} is taken."
+    if form["email"]:
+        if not _EMAIL_RE.fullmatch(form["email"]):
+            errors["email"] = "Enter a valid email address, or leave it empty."
+        else:
+            clash = db.query(User).filter(User.email == form["email"]).first()
+            if clash and clash is not editing:
+                errors["email"] = f"An account with {form['email']} already exists."
+    return form, errors
+
+
+def _other_active_admins(db: Session, user: User) -> int:
+    return db.query(func.count(User.id)).filter(User.role == "admin", User.is_active.is_(True), User.id != user.id).scalar()
 
 
 @router.get("/users/new", response_class=HTMLResponse)
@@ -661,26 +639,20 @@ async def new_user_page(request: Request, _=Depends(require_admin)):
 async def create_user(
     request: Request,
     name: str = Form(""),
+    username: str = Form(""),
     email: str = Form(""),
     department: str = Form(""),
+    role: str = Form("user"),
     password_mode: str = Form("generate"),
     password: str = Form(""),
     confirm_password: str = Form(""),
     db: Session = Depends(get_db),
     _=Depends(require_admin),
 ):
-    name, email, department = name.strip()[:255], email.strip().lower()[:255], department.strip()[:255]
-    mode = "set" if password_mode == "set" else "generate"
-    form = {"name": name, "email": email, "department": department, "password_mode": mode}
-    errors = {}
-    if not name:
-        errors["name"] = "Enter the person's full name."
-    if not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", email):
-        errors["email"] = "Enter a valid email address: they sign in with it."
-    elif db.query(User).filter(User.email == email).first():
-        errors["email"] = f"An account for {email} already exists."
+    form, errors = _clean_account_fields(db, name, username, email, department, role)
+    mode = form["password_mode"] = "set" if password_mode == "set" else "generate"
     if mode == "set":
-        problem = password_problem(password, email)
+        problem = password_problem(password, form["username"], form["email"])
         if problem:
             errors["password"] = problem
         elif password != confirm_password:
@@ -689,12 +661,13 @@ async def create_user(
         return _user_form(request, form, errors, status_code=400)
 
     temp = password if mode == "set" else generate_password()
-    user = User(name=name, email=email, department=department or None,
+    user = User(name=form["name"], username=form["username"], email=form["email"] or None,
+                department=form["department"] or None, role=form["role"],
                 password_hash=hash_password(temp), must_change_password=True)
     db.add(user)
     db.commit()
     return templates.TemplateResponse("admin/user_created.html", {
-        "request": request, "user": user, "temp_password": temp if mode == "generate" else None,
+        "request": request, "user": user, "roles": ROLES, "temp_password": temp if mode == "generate" else None,
     })
 
 
@@ -705,9 +678,54 @@ def _get_user_or_404(db: Session, user_id: int) -> User:
     return user
 
 
-@router.post("/users/{user_id}/toggle", response_class=HTMLResponse)
-async def toggle_user(user_id: int, request: Request, db: Session = Depends(get_db), _=Depends(require_admin)):
+@router.get("/users/{user_id}/edit", response_class=HTMLResponse)
+async def edit_user_page(user_id: int, request: Request, db: Session = Depends(get_db), _=Depends(require_admin)):
     user = _get_user_or_404(db, user_id)
+    return _user_form(request, {"name": user.name, "username": user.username, "email": user.email or "",
+                                "department": user.department or "", "role": user.role}, editing=user)
+
+
+@router.post("/users/{user_id}/edit", response_class=HTMLResponse)
+async def edit_user(
+    user_id: int,
+    request: Request,
+    name: str = Form(""),
+    username: str = Form(""),
+    email: str = Form(""),
+    department: str = Form(""),
+    role: str = Form("user"),
+    db: Session = Depends(get_db),
+    me: User = Depends(require_admin),
+):
+    user = _get_user_or_404(db, user_id)
+    form, errors = _clean_account_fields(db, name, username, email, department, role, editing=user)
+    if user.is_admin and form["role"] != "admin":
+        if user.id == me.id:
+            errors["role"] = "You can't remove your own administrator role. Ask another administrator."
+        elif user.is_active and not _other_active_admins(db, user):
+            errors["role"] = "This is the only active administrator. Make someone else an administrator first."
+    if errors:
+        return _user_form(request, form, errors, editing=user, status_code=400)
+    user.name, user.username, user.email = form["name"], form["username"], form["email"] or None
+    user.department, user.role = form["department"] or None, form["role"]
+    db.commit()
+    return _users_page(request, db, notice=f"Saved changes to {user.name}.")
+
+
+def _guard(db: Session, user: User, me: User, action: str) -> str | None:
+    """Why an action that takes access away must not happen, or None."""
+    if user.id == me.id:
+        return f"You can't {action} your own account."
+    if user.is_admin and user.is_active and not _other_active_admins(db, user):
+        return f"You can't {action} the only active administrator. Make someone else an administrator first."
+    return None
+
+
+@router.post("/users/{user_id}/toggle", response_class=HTMLResponse)
+async def toggle_user(user_id: int, request: Request, db: Session = Depends(get_db), me: User = Depends(require_admin)):
+    user = _get_user_or_404(db, user_id)
+    if user.is_active and (problem := _guard(db, user, me, "disable")):
+        return _users_page(request, db, error=problem)
     user.is_active = not user.is_active
     user.session_epoch += 1            # signs them out now when disabling
     db.commit()
@@ -716,8 +734,10 @@ async def toggle_user(user_id: int, request: Request, db: Session = Depends(get_
 
 
 @router.post("/users/{user_id}/reset", response_class=HTMLResponse)
-async def reset_user_password(user_id: int, request: Request, db: Session = Depends(get_db), _=Depends(require_admin)):
+async def reset_user_password(user_id: int, request: Request, db: Session = Depends(get_db), me: User = Depends(require_admin)):
     user = _get_user_or_404(db, user_id)
+    if user.id == me.id:
+        return _users_page(request, db, error="To change your own password, use Change password in the menu.")
     password = generate_password()
     user.password_hash = hash_password(password)
     user.must_change_password = True
@@ -728,8 +748,10 @@ async def reset_user_password(user_id: int, request: Request, db: Session = Depe
 
 
 @router.post("/users/{user_id}/delete", response_class=HTMLResponse)
-async def delete_user(user_id: int, request: Request, db: Session = Depends(get_db), _=Depends(require_admin)):
+async def delete_user(user_id: int, request: Request, db: Session = Depends(get_db), me: User = Depends(require_admin)):
     user = _get_user_or_404(db, user_id)
+    if problem := _guard(db, user, me, "delete"):
+        return _users_page(request, db, error=problem)
     name = user.name
     # Their requests and certificates stay in the ledger (and on the CRL if
     # revoked); they are only unlinked from the account.

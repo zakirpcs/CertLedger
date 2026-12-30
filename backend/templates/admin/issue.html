@@ -47,7 +47,7 @@
           <select class="form-select" id="iUser">
             <option value="">Not linked: enter a name and email below</option>
             {% for u in users %}
-            <option value="{{ u.id }}" data-name="{{ u.name }}" data-email="{{ u.email }}" data-dept="{{ u.department or '' }}">{{ u.name }} · {{ u.email }}</option>
+            <option value="{{ u.id }}" data-name="{{ u.name }}" data-email="{{ u.email or '' }}" data-dept="{{ u.department or '' }}">{{ u.name }} · {{ u.email or u.username }}</option>
             {% endfor %}
           </select>
           <div class="form-text">Link it to a user to show it in their My Certificates, where they can download the certificate again.

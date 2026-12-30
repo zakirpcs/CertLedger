@@ -15,7 +15,8 @@ Built with **FastAPI + PostgreSQL + Bootstrap 5**, deployed as a 4-service Docke
 
 ## Features
 
-- **Private, sign-in-only portal** — the admin creates an account for each user (no self sign-up). Users sign in to generate a CSR in-browser, submit it, and see **only their own** requests and certificates under **My Certificates**. Temporary passwords must be replaced at first sign-in; the admin can disable accounts or reset passwords at any time.
+- **One sign-in page for everyone** — users and administrators sign in at `/login` with their **username or email**; the account's role (User or Administrator) decides what they can do. Administrators are ordinary accounts in the **Users** list, so there can be several; the last active administrator can't be disabled, demoted or deleted, and nobody can disable or delete their own account.
+- **Private, sign-in-only portal** — an administrator creates each account (no self sign-up). Users sign in to generate a CSR in-browser, submit it, and see **only their own** requests and certificates under **My Certificates**. Temporary passwords must be replaced at first sign-in; administrators can disable accounts, change roles or reset passwords at any time.
 - **Admin review workflow** — dashboard with live stats, pending-request queue, sign / reject / revoke actions, and a full certificate ledger.
 - **Certificate lifecycle** — issue signed certificates, revoke with a reason, and publish a Certificate Revocation List (CRL).
 - **mTLS ready** — every certificate has a type: **Server**, **Client** or **Server + Client**, with the matching key usages (`serverAuth` / `clientAuth`). Requesters pick the type, admins can change it at signing, and server types must name a DNS name or IP.
@@ -82,7 +83,7 @@ docker compose up -d --build
 Then open **https://localhost:1443** (the TLS cert is self-signed, so your browser will show a one-time warning). Plain HTTP is on port 88.
 
 - **User portal:** https://localhost:1443/
-- **Admin panel:** https://localhost:1443/admin/login
+- **Sign in:** https://localhost:1443/login: username `admin`, password `ADMIN_PASSWORD` (first start)
 
 On first login the admin is guided through a one-time CA setup (common name, organization, country, validity).
 
@@ -94,7 +95,7 @@ Environment variables (see `.env.example`):
 
 | Variable | Required | Description |
 |---|---|---|
-| `ADMIN_PASSWORD` | ✅ | Password for the admin panel. |
+| `ADMIN_PASSWORD` | ✅ | First password of the `admin` account, created on first start. After that it changes nothing: change the password in the app (top-right menu → Change password). |
 | `SECRET_KEY` | ✅ | Long random string used to sign admin session tokens. |
 | `DB_PASSWORD` | optional | PostgreSQL password (defaults to `certledger`). |
 | `CRL_URL` | optional | Revocation-list address written into issued certificates (CRL Distribution Point), e.g. `http://ca.example.com:88/crl.der`. Use the plain-HTTP port. Applies to certificates issued after it is set. |
@@ -114,7 +115,7 @@ Environment variables (see `.env.example`):
 6. **Set up mTLS** with the **mTLS Guide** (`/mtls`).
 
 ### Admin flow
-1. **Sign in** at `/admin/login`.
+1. **Sign in** at `/login` as `admin` (or any account with the Administrator role).
 2. **Dashboard** — pending/issued/revoked/rejected counts, certificates expiring within 30 days, and recent activity.
 3. **Pending Requests** — review and **sign** or **reject** incoming CSRs; the certificate type can be changed before signing.
 4. **All Certificates** — filter by status, search, view details, **revoke** issued certs, and **delete** eligible records.
@@ -140,7 +141,7 @@ Environment variables (see `.env.example`):
     │   ├── models.py           # CertificateRequest model, CertStatus enum
     │   ├── ca_ops.py           # CA init, CSR signing per type (server/client), CRL generation
     │   ├── auth.py             # session tokens, password hashing
-    │   ├── portal.py           # portal sign-in: current user, page protection, throttling
+    │   ├── portal.py           # sign-in for all accounts: current user, role checks, throttling
     │   └── routers/            # user (public) + admin routes
     ├── templates/              # Jinja2 templates (public + admin/)
     └── static/                 # CSS, JS (certlib.js: in-browser keys, CSRs, .p12), vendored Bootstrap + forge
@@ -168,7 +169,7 @@ Reviewed against the **OWASP Top 10**. Protections in place:
 - **Hardened headers** — a restrictive **Content-Security-Policy** (`default-src 'self'`, no external origins, `object-src 'none'`, `frame-ancestors 'self'`), plus `X-Frame-Options`, `X-Content-Type-Options`, and `Referrer-Policy`.
 - **Session cookies** are `HttpOnly`, `Secure`, and `SameSite=Lax` (the last mitigates CSRF on state-changing admin actions). Sessions are signed with `SECRET_KEY` and expire after 8 hours.
 - **Login brute-force throttling** — admin: 5 failed attempts per IP within 5 minutes. Portal: 5 per account and 20 per IP within 5 minutes (so one office NAT doesn't lock everyone out). The client IP is taken from nginx's `X-Real-IP`, which clients can't forge. Passwords are compared in constant time.
-- **Portal accounts** — passwords are hashed with **scrypt**; unknown emails take as long as wrong passwords and get the same answer. Changing or resetting a password, or disabling an account, signs out that user's other sessions. User and admin session tokens are signed in separate contexts, so neither can stand in for the other.
+- **Accounts** — passwords are hashed with **scrypt**; unknown usernames take as long as wrong passwords and get the same answer. Admin rights come from the account's role, read from the database on every request, so promoting, demoting or disabling someone takes effect at once. Sessions are bound to the account's password: changing or resetting a password, or disabling an account, signs out its other sessions.
 - **Per-user data** — users can open and download only their own requests; ownership is checked on every page and download. Only `/ca.crt`, `/crl.pem` and `/crl.der` are public.
 - **Fail-closed configuration** — the app refuses to start if `SECRET_KEY` or `ADMIN_PASSWORD` is unset or left at an insecure default.
 - **Injection-safe** — all database access is via the SQLAlchemy ORM (parameterized); templates use Jinja2 auto-escaping; download filenames are sanitized to prevent `Content-Disposition` header injection; uploaded CSRs are size-capped and signature-verified.

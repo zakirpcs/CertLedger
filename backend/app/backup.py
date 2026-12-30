@@ -15,6 +15,7 @@ import hashlib
 import io
 import json
 import os
+import re
 import tarfile
 
 from cryptography import x509
@@ -25,6 +26,7 @@ from sqlalchemy import DateTime, func, text
 from sqlalchemy.orm import Session
 
 from .ca_ops import CA_DIR, CA_CERT_PATH, CA_KEY_PATH, CA_SERIAL_PATH, ca_exists
+from .auth import USERNAME_RE
 from .models import CertificateRequest, User
 
 FORMAT = "certledger-backup/1"
@@ -195,13 +197,46 @@ def _import_rows(model, rows: list[dict]) -> list[dict]:
     return out
 
 
+def _username_from(row: dict, taken: set[str]) -> str:
+    """Backups made before usernames existed: derive one from the email."""
+    base = re.sub(r"[^a-z0-9._-]", "", (row.get("email") or "").split("@")[0].lower())[:50] or "user"
+    name = base if USERNAME_RE.fullmatch(base) and base != "admin" else f"{base}{row.get('id', '')}"
+    while name in taken:
+        name = f"{name}-{len(taken)}"
+    return name
+
+
 def restore(db: Session, backup: dict) -> dict:
-    """Restore into a CertLedger that has no CA and no data yet. Never overwrites."""
+    """Restore into a new CertLedger: no CA, no certificates, and no accounts
+    except the administrator(s) a new installation starts with. Never overwrites.
+
+    The backup's accounts replace those starting administrators. If the backup
+    has no active administrator (older backups), the starting administrators
+    are kept, so someone can still sign in to manage the CA.
+    """
     if ca_exists():
         raise BackupError("This CertLedger already has a CA. Restore only works on a new installation.")
-    for model in TABLES:
-        if db.query(func.count(model.id)).scalar():
-            raise BackupError(f"The {model.__tablename__} table is not empty. Restore only works on a new installation.")
+    if db.query(func.count(CertificateRequest.id)).scalar():
+        raise BackupError("This CertLedger already has certificate records. Restore only works on a new installation.")
+    if db.query(func.count(User.id)).filter(User.role != "admin").scalar():
+        raise BackupError("This CertLedger already has user accounts. Restore only works on a new installation.")
+    starting_admins = [{c.name: getattr(u, c.name) for c in User.__table__.columns if c.name != "id"}
+                       for u in db.query(User).all()]
+
+    users = _import_rows(User, backup["data"].get("users", []))
+    taken = {u["username"] for u in users if u.get("username")}
+    for row in users:
+        if not row.get("username"):
+            row["username"] = _username_from(row, taken)
+            taken.add(row["username"])
+        row.setdefault("role", "user")
+    keep_starting_admins = not any(u["role"] == "admin" and u.get("is_active", True) for u in users)
+    for admin in starting_admins if keep_starting_admins else []:
+        while admin["username"] in taken:
+            admin["username"] = f"{admin['username']}-restored"
+        taken.add(admin["username"])
+        if admin.get("email") in {u.get("email") for u in users}:
+            admin["email"] = None
 
     # CA files go to temporary names first and are renamed only once the
     # database is restored, so a failure leaves no half-restored CA behind.
@@ -215,14 +250,19 @@ def restore(db: Session, backup: dict) -> dict:
                 f.write(backup["files"][name])
             temps.append((tmp, path))
 
+        db.query(User).delete()
         for model in TABLES:
-            rows = _import_rows(model, backup["data"].get(model.__tablename__, []))
+            rows = users if model is User else _import_rows(model, backup["data"].get(model.__tablename__, []))
             if rows:
                 db.execute(model.__table__.insert(), rows)
             table = model.__tablename__
             # Continue numbering after the restored ids.
             db.execute(text(f"SELECT setval(pg_get_serial_sequence('{table}', 'id'), "
                             f"COALESCE((SELECT MAX(id) FROM {table}), 0) + 1, false)"))
+            if model is User and keep_starting_admins:
+                for admin in starting_admins:
+                    db.add(User(**admin))
+                db.flush()
         db.commit()
     except Exception:
         db.rollback()

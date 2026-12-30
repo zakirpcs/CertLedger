@@ -3,60 +3,135 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Sign In — CertLedger</title>
+  <title>Sign in · CertLedger</title>
+  <link rel="preload" href="/static/fonts/inter-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="/static/vendor/bootstrap.min.css">
   <link rel="stylesheet" href="/static/vendor/bootstrap-icons.min.css">
   <link rel="stylesheet" href="/static/css/style.css?v={{ static_v }}">
 </head>
-<body class="admin-login-body ent-app">
+<body class="ent-app cl-login">
 
-<div class="admin-login-wrap">
-  <div class="admin-login-card">
-    <div class="text-center mb-4">
-      <div class="admin-login-icon">
-        <i class="bi bi-shield-lock-fill"></i>
+<main class="cl-login-shell">
+  <!-- Brand panel -->
+  <section class="cl-login-brand" aria-label="About CertLedger">
+    <div class="cl-login-brand-top">
+      <span class="cl-login-mark" aria-hidden="true"><i class="bi bi-shield-lock-fill"></i></span>
+      <span class="cl-login-wordmark">CertLedger</span>
+    </div>
+
+    <div class="cl-login-brand-body">
+      <p class="cl-login-eyebrow">Internal Certificate Authority</p>
+      <h1 class="cl-login-headline">Certificates for your servers, services and clients, issued and tracked in one place.</h1>
+      <ul class="cl-login-points">
+        <li><i class="bi bi-patch-check" aria-hidden="true"></i><span><strong>Server and mTLS client certificates</strong> signed by your own CA</span></li>
+        <li><i class="bi bi-journal-check" aria-hidden="true"></i><span><strong>A complete ledger</strong> of every request, issue and revocation</span></li>
+        <li><i class="bi bi-slash-circle" aria-hidden="true"></i><span><strong>Published revocation list</strong> so revoked certificates stop working</span></li>
+      </ul>
+    </div>
+
+    <p class="cl-login-brand-foot"><i class="bi bi-lock me-1" aria-hidden="true"></i>Restricted system · authorised users only</p>
+  </section>
+
+  <!-- Sign-in form -->
+  <section class="cl-login-panel">
+    <div class="cl-login-form-wrap">
+      <div class="cl-login-mobile-brand" aria-hidden="true">
+        <span class="cl-login-mark"><i class="bi bi-shield-lock-fill"></i></span>
+        <span class="cl-login-wordmark">CertLedger</span>
       </div>
-      <h4 class="fw-bold mt-3 mb-1">CertLedger</h4>
-      <p class="text-muted small">Certificate Portal · sign in to continue</p>
-    </div>
 
-    {% if error %}
-    <div class="alert alert-danger border-0 py-2 text-center small" role="alert">
-      <i class="bi bi-exclamation-triangle-fill me-1"></i>{{ error }}
-    </div>
-    {% endif %}
+      <h2 class="cl-login-title">Sign in</h2>
+      <p class="cl-login-sub">Use your CertLedger username or email address.</p>
 
-    <form method="post" action="/login">
-      <input type="hidden" name="next" value="{{ next }}">
-      <div class="mb-3">
-        <label class="form-label fw-semibold" for="email">Email</label>
-        <div class="input-group">
-          <span class="input-group-text bg-transparent"><i class="bi bi-envelope"></i></span>
-          <input type="email" class="form-control" id="email" name="email" value="{{ email }}" required
-                 autocomplete="username" {% if not email %}autofocus{% endif %} placeholder="you@example.com">
+      {% if error %}
+      <div class="cl-login-alert cl-login-alert-error" role="alert" id="loginError">
+        <i class="bi bi-exclamation-circle-fill" aria-hidden="true"></i><span>{{ error }}</span>
+      </div>
+      {% elif notice %}
+      <div class="cl-login-alert cl-login-alert-info" role="status">
+        <i class="bi bi-info-circle-fill" aria-hidden="true"></i><span>{{ notice }}</span>
+      </div>
+      {% endif %}
+
+      <form method="post" action="/login" id="loginForm" novalidate>
+        {% if next %}<input type="hidden" name="next" value="{{ next }}">{% endif %}
+
+        <div class="cl-field">
+          <label for="login" class="cl-label">Username or email</label>
+          <div class="cl-input-wrap">
+            <i class="bi bi-person cl-input-icon" aria-hidden="true"></i>
+            <input type="text" id="login" name="login" class="cl-input" value="{{ login }}" required maxlength="255"
+                   autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false"
+                   {% if error %}aria-describedby="loginError"{% endif %} {% if not login %}autofocus{% endif %}>
+          </div>
         </div>
-      </div>
-      <div class="mb-3">
-        <label class="form-label fw-semibold" for="password">Password</label>
-        <div class="input-group">
-          <span class="input-group-text bg-transparent"><i class="bi bi-lock"></i></span>
-          <input type="password" class="form-control" id="password" name="password" required
-                 autocomplete="current-password" {% if email %}autofocus{% endif %}>
+
+        <div class="cl-field">
+          <label for="password" class="cl-label">Password</label>
+          <div class="cl-input-wrap">
+            <i class="bi bi-lock cl-input-icon" aria-hidden="true"></i>
+            <input type="password" id="password" name="password" class="cl-input cl-input-has-toggle" required maxlength="256"
+                   autocomplete="current-password" {% if error %}aria-describedby="loginError"{% endif %} {% if login %}autofocus{% endif %}>
+            <button type="button" class="cl-input-toggle" id="pwToggle" aria-label="Show password" aria-pressed="false" aria-controls="password">
+              <i class="bi bi-eye" aria-hidden="true"></i>
+            </button>
+          </div>
         </div>
+
+        <button type="submit" class="cl-btn-primary" id="loginBtn">
+          <span class="cl-btn-label">Sign in</span>
+          <span class="spinner-border spinner-border-sm d-none" aria-hidden="true"></span>
+        </button>
+      </form>
+
+      <div class="cl-login-help">
+        <p class="mb-0">Accounts are created by your CA administrator. Forgot your password? Ask them to reset it.</p>
       </div>
-      <button type="submit" class="btn btn-primary w-100 py-2 fw-semibold">
-        <i class="bi bi-box-arrow-in-right me-2"></i>Sign In
-      </button>
-    </form>
 
-    <p class="text-muted small text-center mt-4 mb-2">
-      Accounts are created by the CA administrator. Forgot your password? Ask them to reset it.
-    </p>
-    <div class="text-center">
-      <a href="/admin/login" class="text-muted small"><i class="bi bi-shield-check me-1"></i>Administrator sign-in</a>
+      {% if ca_ready %}
+      <nav class="cl-login-links" aria-label="Public downloads">
+        <a href="/ca.crt"><i class="bi bi-download" aria-hidden="true"></i>CA certificate</a>
+        <a href="/crl.pem"><i class="bi bi-file-earmark-x" aria-hidden="true"></i>Revocation list</a>
+      </nav>
+      {% endif %}
     </div>
-  </div>
-</div>
+  </section>
+</main>
 
+<script>
+  (function () {
+    const pw = document.getElementById('password');
+    const toggle = document.getElementById('pwToggle');
+    toggle.addEventListener('click', () => {
+      const show = pw.type === 'password';
+      pw.type = show ? 'text' : 'password';
+      toggle.setAttribute('aria-pressed', String(show));
+      toggle.setAttribute('aria-label', show ? 'Hide password' : 'Show password');
+      toggle.querySelector('i').className = show ? 'bi bi-eye-slash' : 'bi bi-eye';
+      pw.focus();
+    });
+
+    const form = document.getElementById('loginForm');
+    const btn = document.getElementById('loginBtn');
+    form.addEventListener('submit', (e) => {
+      const login = document.getElementById('login');
+      for (const field of [login, pw]) {
+        if (!field.value.trim()) { e.preventDefault(); field.setAttribute('aria-invalid', 'true'); field.focus(); return; }
+        field.removeAttribute('aria-invalid');
+      }
+      pw.type = 'password';                       // never submit with the password visible on screen
+      btn.disabled = true;
+      btn.setAttribute('aria-busy', 'true');
+      btn.querySelector('.cl-btn-label').textContent = 'Signing in…';
+      btn.querySelector('.spinner-border').classList.remove('d-none');
+    });
+    // Back/forward cache: don't come back to a stuck "Signing in…" button.
+    window.addEventListener('pageshow', () => {
+      btn.disabled = false; btn.removeAttribute('aria-busy');
+      btn.querySelector('.cl-btn-label').textContent = 'Sign in';
+      btn.querySelector('.spinner-border').classList.add('d-none');
+    });
+  })();
+</script>
 </body>
 </html>
