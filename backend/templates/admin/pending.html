@@ -8,102 +8,72 @@
 {% endblock %}
 
 {% block content %}
-<div class="d-flex justify-content-between align-items-center mb-4">
-  <h3 class="fw-bold mb-0">
-    <i class="bi bi-hourglass-split text-warning me-2"></i>Pending Requests
-    <span id="pendingBadge">{% if total %}<span class="badge bg-warning text-dark ms-2">{{ total }}</span>{% endif %}</span>
-  </h3>
+<div class="d-flex align-items-baseline flex-wrap gap-2 mb-3">
+  <h3 class="fw-bold mb-0"><i class="bi bi-hourglass-split text-warning me-2" aria-hidden="true"></i>Pending Requests</h3>
+  <span id="pendingBadge" class="text-muted small">{% if total %}{{ total }} waiting{% if search %} · matching "{{ search }}"{% endif %}{% endif %}</span>
 </div>
 
-<!-- Search -->
-<div class="card border-0 shadow-sm mb-4">
-  <div class="card-body py-3">
-    <form method="get" id="pendingSearchForm" class="d-flex gap-2 align-items-end flex-wrap" autocomplete="off">
-      <div class="flex-grow-1" style="min-width:200px">
-        <label class="form-label mb-1 small fw-semibold">Search</label>
-        <div class="cl-search-input">
-          <i class="bi bi-search"></i>
-          <input type="text" class="form-control form-control-sm" name="search"
-                 value="{{ search }}" autocomplete="off"
-                 placeholder="Type 3+ characters to search…">
-        </div>
-      </div>
-    </form>
-  </div>
-</div>
+<div class="card border-0 shadow-sm">
+  <form method="get" id="pendingSearchForm" class="d-flex gap-2 flex-wrap align-items-center p-2 p-md-3 border-bottom" autocomplete="off" role="search">
+    <label class="visually-hidden" for="pendingSearch">Search</label>
+    <div class="cl-search-input flex-grow-1 cl-cert-search">
+      <i class="bi bi-search" aria-hidden="true"></i>
+      <input type="text" class="form-control form-control-sm" id="pendingSearch" name="search" value="{{ search }}" autocomplete="off"
+             placeholder="Name, requester or email (3+ characters)…">
+    </div>
+    <span class="text-muted small d-none d-md-inline">Oldest first</span>
+  </form>
 
-<div id="pendingResults">
-{% if not requests %}
-<div class="card border-0 shadow-sm">
-  <div class="card-body py-5 text-center text-muted">
-    <i class="bi bi-inbox fs-1 mb-3 d-block"></i>
-    <h5 class="fw-semibold">No pending requests</h5>
-    <p class="mb-0">All certificate signing requests have been processed.</p>
-  </div>
-</div>
-{% else %}
-<div class="card border-0 shadow-sm">
-  <div class="card-body p-0">
+  <div id="pendingResults">
+  {% if not requests %}
+  <p class="text-muted small text-center py-5 mb-0">
+    {% if search %}<i class="bi bi-search me-2" aria-hidden="true"></i>No pending request matches "{{ search }}".
+    {% else %}<i class="bi bi-check-circle text-success me-2" aria-hidden="true"></i>Nothing is waiting for review.{% endif %}
+  </p>
+  {% else %}
     <div class="table-responsive">
-      <table class="table table-hover mb-0 align-middle cl-stack">
+      <table class="table table-sm table-hover mb-0 align-middle cl-cert-table cl-pending-table">
         <thead class="table-light">
           <tr>
-            <th>#</th>
-            <th>Common Name</th>
-            <th>Requester</th>
-            <th>SANs</th>
+            <th>Certificate</th>
+            <th>Also covers</th>
             <th>Type</th>
+            <th>Requester</th>
             <th>Validity</th>
-            <th>Submitted</th>
-            <th>Action</th>
+            <th>Waiting</th>
+            <th><span class="visually-hidden">Actions</span></th>
           </tr>
         </thead>
         <tbody>
           {% for r in requests %}
           {% set sans = r.sans_json | from_json if r.sans_json else [] %}
+          {% set extra = sans | reject('equalto', r.common_name) | list %}
+          {% set mins = ((now_naive - r.submitted_at).total_seconds() // 60) | int if r.submitted_at else none %}
           <tr>
-            <td class="text-muted small">#{{ r.id }}</td>
-            <td>
-              <strong class="d-block">{{ r.common_name or '—' }}</strong>
-              <small class="text-muted font-monospace">{{ r.tracking_id[:8] }}…</small>
+            <td class="cl-cert-name"><a href="/admin/certificate/{{ r.id }}">{{ r.common_name or '—' }}</a></td>
+            <td class="cl-pend-sans"{% if extra %} title="{{ extra | join(', ') }}"{% endif %}>
+              {%- if extra %}<span class="cl-pend-san">{{ extra[0] }}</span>{% if extra | length > 1 %} <span class="text-muted">+{{ extra | length - 1 }} more</span>{% endif %}
+              {%- else %}<span class="text-muted cl-cert-dash">—</span>{% endif -%}
             </td>
-            <td>
-              <div class="fw-semibold small">{{ r.requester_name }}</div>
-              <div class="text-muted small">{{ r.requester_email }}</div>
-              {% if r.requester_department %}
-              <div class="text-muted small"><i class="bi bi-building me-1"></i>{{ r.requester_department }}</div>
-              {% endif %}
+            <td class="cl-cert-type">{% set ct = CERT_TYPES.get(r.cert_type or 'both') %}<span class="badge cl-type-badge cl-type-{{ r.cert_type or 'both' }}" title="{{ ct.desc }}">{{ ct.label }}</span></td>
+            <td class="cl-cert-who" title="{{ r.requester_email }}{% if r.requester_department %} · {{ r.requester_department }}{% endif %}">{{ r.requester_name }}</td>
+            <td class="cl-pend-validity">{{ r.validity_days }} days</td>
+            <td class="cl-pend-wait{{ ' text-warning-emphasis fw-semibold' if mins is not none and mins >= 7 * 1440 else '' }}"
+                {% if r.submitted_at %}title="Submitted {{ r.submitted_at.strftime('%Y-%m-%d %H:%M') }} UTC"{% endif %}>
+              {%- if mins is none %}—
+              {%- elif mins < 60 %}{{ [mins, 1] | max }} min
+              {%- elif mins < 1440 %}{{ mins // 60 }} h
+              {%- else %}{{ mins // 1440 }} day{{ 's' if mins // 1440 != 1 else '' }}{% endif -%}
             </td>
-            <td>
-              {% if sans %}
-              <div class="d-flex flex-wrap gap-1">
-                {% for san in sans[:3] %}
-                <span class="badge bg-light text-dark border small">{{ san }}</span>
-                {% endfor %}
-                {% if sans | length > 3 %}
-                <span class="badge bg-light text-dark border small">+{{ sans | length - 3 }}</span>
-                {% endif %}
-              </div>
-              {% else %}
-              <span class="text-muted small">None</span>
-              {% endif %}
-            </td>
-            <td>{% set ct = CERT_TYPES.get(r.cert_type or 'both') %}<span class="badge cl-type-badge cl-type-{{ r.cert_type or 'both' }}" title="{{ ct.desc }}">{{ ct.label }}</span></td>
-            <td class="text-muted small">{{ r.validity_days }}d</td>
-            <td class="text-muted small">{{ r.submitted_at.strftime('%Y-%m-%d %H:%M') if r.submitted_at else '—' }}</td>
-            <td>
-              <div class="d-flex gap-1">
-                <a href="/admin/certificate/{{ r.id }}" class="btn btn-sm btn-primary">
-                  <i class="bi bi-eye me-1"></i>Review
-                </a>
-                <form method="post" action="/admin/certificate/{{ r.id }}/delete" class="d-inline">
-                  <button type="button" class="btn btn-sm btn-outline-danger"
-                          data-confirm-msg="Permanently delete the pending request for {{ r.common_name or 'this request' }}? This cannot be recovered."
-                          data-confirm-type="danger" title="Delete">
-                    <i class="bi bi-trash3"></i>
-                  </button>
-                </form>
-              </div>
+            <td class="cl-pend-act text-end">
+              <a href="/admin/certificate/{{ r.id }}" class="btn btn-sm btn-primary py-0 px-2">Review</a>
+              <form method="post" action="/admin/certificate/{{ r.id }}/delete" class="d-inline">
+                <button type="button" class="btn btn-sm btn-link text-danger p-0 ms-2 cl-cert-delete"
+                        data-confirm-msg="Permanently delete the pending request for {{ r.common_name or 'this request' }}? This cannot be recovered."
+                        data-confirm-type="danger" title="Delete" aria-label="Delete {{ r.common_name or 'this request' }}">
+                  <i class="bi bi-trash3" aria-hidden="true"></i>
+                </button>
+              </form>
             </td>
           </tr>
           {% endfor %}
@@ -138,9 +108,8 @@
       </nav>
     </div>
     {% endif %}
+  {% endif %}
   </div>
-</div>
-{% endif %}
 </div>
 {% endblock %}
 

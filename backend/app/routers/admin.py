@@ -217,6 +217,7 @@ async def pending_list(
         "total_pages": total_pages,
         "per_page": _PER_PAGE,
         "page_range": _page_range(page, total_pages),
+        "now_naive": datetime.datetime.utcnow(),
     })
 
 
