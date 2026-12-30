@@ -8,68 +8,52 @@
 {% endblock %}
 
 {% block content %}
-<div class="d-flex justify-content-between align-items-start mb-2 flex-wrap gap-3">
-  <h3 class="fw-bold mb-0">
-    <i class="bi bi-clock-history text-primary me-2" aria-hidden="true"></i>Activity log
-    <span class="text-muted fs-6 fw-normal ms-2">{{ total }} event{{ 's' if total != 1 else '' }}</span>
-  </h3>
-</div>
-<p class="text-muted mb-4">Who did what, and when: sign-ins, certificate decisions, account changes and CA backups.
-  Entries can't be edited or deleted, and they are included in CA backups.</p>
-
-<div class="card border-0 shadow-sm mb-4">
-  <div class="card-body py-3">
-    <form method="get" class="d-flex gap-2 flex-wrap align-items-end" autocomplete="off">
-      <div>
-        <label class="form-label mb-1 small fw-semibold" for="cat">Show</label>
-        <select class="form-select form-select-sm" id="cat" name="category" style="min-width:150px" onchange="this.form.submit()">
-          <option value="">Everything</option>
-          {% for key, label in categories.items() %}
-          <option value="{{ key }}" {% if category == key %}selected{% endif %}>{{ label }}</option>
-          {% endfor %}
-        </select>
-      </div>
-      <div class="flex-grow-1" style="min-width:200px">
-        <label class="form-label mb-1 small fw-semibold" for="q">Search</label>
-        <div class="cl-search-input">
-          <i class="bi bi-search" aria-hidden="true"></i>
-          <input type="search" class="form-control form-control-sm" id="q" name="q" value="{{ q }}"
-                 placeholder="Person, certificate name, IP address…">
-        </div>
-      </div>
-      <div class="d-flex gap-2">
-        <button type="submit" class="btn btn-sm btn-primary"><i class="bi bi-search me-1" aria-hidden="true"></i>Search</button>
-        <button type="submit" class="btn btn-sm btn-outline-secondary" formaction="/admin/activity.csv" title="Download what's shown as a CSV file">
-          <i class="bi bi-filetype-csv me-1" aria-hidden="true"></i>Export CSV</button>
-        {% if q or category %}<a href="/admin/activity" class="btn btn-sm btn-outline-secondary"><i class="bi bi-x-lg me-1" aria-hidden="true"></i>Clear</a>{% endif %}
-      </div>
-    </form>
-  </div>
+<div class="d-flex align-items-baseline flex-wrap gap-2 mb-3">
+  <h3 class="fw-bold mb-0"><i class="bi bi-clock-history text-primary me-2" aria-hidden="true"></i>Activity log</h3>
+  <span class="text-muted small">{{ total }} event{{ 's' if total != 1 else '' }} · can't be edited or deleted</span>
 </div>
 
-{% set tone = {'certificates': 'primary', 'users': 'info', 'sign-in': 'secondary', 'ca': 'warning'} %}
+{% set tone = {'certificates': 'primary', 'users': 'info', 'sign-in': 'secondary', 'ca': 'warning', 'email': 'info'} %}
 {% set alarming = ('auth.sign_in_failed', 'auth.2fa_failed', 'certificate.revoked', 'certificate.rejected',
                    'certificate.deleted', 'user.deleted', 'user.disabled', 'user.2fa_reset', 'mfa.disabled',
-                   'mfa.recovery_used', 'ca.restored') %}
+                   'mfa.recovery_used', 'ca.restored', 'email.failed') %}
 
-{% if not events %}
 <div class="card border-0 shadow-sm">
-  <div class="card-body py-5 text-center text-muted">
-    <i class="bi bi-clock-history fs-1 mb-3 d-block" aria-hidden="true"></i>
-    <h5>{{ 'No matching events' if q or category else 'Nothing recorded yet' }}</h5>
-    <p class="mb-0">{{ 'Try another search or show everything.' if q or category else 'Actions appear here as people use CertLedger.' }}</p>
+  <form method="get" class="d-flex gap-2 flex-wrap align-items-center p-2 p-md-3 border-bottom cl-activity-filters" autocomplete="off" role="search">
+    <label class="visually-hidden" for="cat">Show</label>
+    <select class="form-select form-select-sm cl-activity-cat" id="cat" name="category" onchange="this.form.submit()">
+      <option value="">Everything</option>
+      {% for key, label in categories.items() %}
+      <option value="{{ key }}" {% if category == key %}selected{% endif %}>{{ label }}</option>
+      {% endfor %}
+    </select>
+    <label class="visually-hidden" for="q">Search</label>
+    <div class="cl-search-input flex-grow-1">
+      <i class="bi bi-search" aria-hidden="true"></i>
+      <input type="search" class="form-control form-control-sm" id="q" name="q" value="{{ q }}" placeholder="Person, certificate name, IP address…">
+    </div>
+    <div class="d-flex gap-2">
+      <button type="submit" class="btn btn-sm btn-primary">Search</button>
+      <button type="submit" class="btn btn-sm btn-outline-secondary" formaction="/admin/activity.csv" title="Download what's shown as a CSV file">
+        <i class="bi bi-filetype-csv me-1" aria-hidden="true"></i>Export CSV</button>
+      {% if q or category %}<a href="/admin/activity" class="btn btn-sm btn-outline-secondary">Clear</a>{% endif %}
+    </div>
+  </form>
+
+  {% if not events %}
+  <div class="py-5 text-center text-muted">
+    <i class="bi bi-clock-history fs-2 mb-2 d-block" aria-hidden="true"></i>
+    <p class="fw-semibold text-body mb-1">{{ 'No matching events' if q or category else 'Nothing recorded yet' }}</p>
+    <p class="small mb-0">{{ 'Try another search or show everything.' if q or category else 'Actions appear here as people use CertLedger.' }}</p>
   </div>
-</div>
-{% else %}
-<div class="card border-0 shadow-sm">
+  {% else %}
   <div class="table-responsive">
-    <table class="table table-hover align-middle mb-0 cl-stack cl-activity">
+    <table class="table table-sm table-hover align-middle mb-0 cl-activity">
       <thead class="table-light">
         <tr>
           <th scope="col" class="text-nowrap">When (UTC)</th>
           <th scope="col">Who</th>
           <th scope="col">Event</th>
-          <th scope="col">Details</th>
           <th scope="col">IP address</th>
         </tr>
       </thead>
@@ -77,22 +61,19 @@
         {% for e in events %}
         {% set cat, label = actions.get(e.action, ('', e.action)) %}
         <tr>
-          <td class="text-nowrap small cl-stack-title"><time datetime="{{ e.at.isoformat() }}Z">{{ e.at.strftime('%Y-%m-%d %H:%M:%S') }}</time></td>
-          <td class="fw-semibold">{% if e.actor %}{{ e.actor }}{% else %}<span class="text-muted fw-normal">-</span>{% endif %}</td>
-          <td class="text-nowrap">
+          <td class="cl-act-when"><time datetime="{{ e.at.isoformat() }}Z">{{ e.at.strftime('%Y-%m-%d %H:%M:%S') }}</time></td>
+          <td class="cl-act-who">{% if e.actor %}{{ e.actor }}{% else %}<span class="text-muted fw-normal">-</span>{% endif %}</td>
+          <td class="cl-act-event">
             <span class="badge cl-activity-badge cl-activity-{{ 'alert' if e.action in alarming else (tone.get(cat) or 'secondary') }}">{{ label }}</span>
+            {% if e.summary and e.summary != label %}<span class="cl-act-summary">{{ e.summary }}</span>{% endif %}
+            {% if e.target_url %}<a href="{{ e.target_url }}" class="small text-nowrap">View<span class="visually-hidden"> {{ e.target or '' }}</span></a>{% endif %}
           </td>
-          <td>
-            {{ e.summary }}
-            {% if e.target_url %}<a href="{{ e.target_url }}" class="ms-1 small text-nowrap">View<span class="visually-hidden"> {{ e.target or '' }}</span></a>{% endif %}
-          </td>
-          <td class="small font-monospace text-muted">{{ e.ip or '-' }}</td>
+          <td class="cl-act-ip">{{ e.ip or '-' }}</td>
         </tr>
         {% endfor %}
       </tbody>
     </table>
   </div>
-
   {% if total_pages > 1 %}
   {% set qs_base = 'category=' ~ category ~ '&q=' ~ (q | urlencode) %}
   <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 px-3 py-2 border-top">
@@ -118,6 +99,6 @@
     </nav>
   </div>
   {% endif %}
+  {% endif %}
 </div>
-{% endif %}
 {% endblock %}
