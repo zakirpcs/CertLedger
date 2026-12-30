@@ -1783,3 +1783,7 @@ body { background: #f8fafc; color: #1e293b; }
 @media (min-width: 1200px) {
   .cl-issue-side { position: sticky; top: 88px; }
 }
+
+/* CA Backup: collapsible restore steps */
+.cl-backup-restore summary { cursor: pointer; color: var(--bs-primary); width: max-content; }
+.cl-backup-restore summary:focus-visible { outline: 2px solid var(--bs-primary); outline-offset: 2px; border-radius: 2px; }
