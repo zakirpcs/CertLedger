@@ -243,7 +243,16 @@ def get_ca_info() -> dict | None:
         "not_before": ca_cert.not_valid_before_utc,
         "not_after": ca_cert.not_valid_after_utc,
         "pem": ca_pem,
+        "sha256": ca_cert.fingerprint(hashes.SHA256()).hex(":").upper(),
+        "key": _key_description(ca_cert.public_key()),
     }
+
+
+def _key_description(key) -> str:
+    if isinstance(key, rsa.RSAPublicKey):
+        return f"RSA {key.key_size}-bit"
+    size = getattr(key, "key_size", None) or getattr(getattr(key, "curve", None), "key_size", None)
+    return f"{type(key).__name__.replace('PublicKey', '').lstrip('_')} {size}-bit" if size else type(key).__name__
 
 
 def generate_crl(revoked_entries: list, der: bool = False) -> bytes:

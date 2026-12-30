@@ -7,97 +7,73 @@
 {% endblock %}
 
 {% block content %}
-<h3 class="fw-bold mb-4"><i class="bi bi-award-fill text-primary me-2"></i>Certificate Authority Information</h3>
-
 {% if ca_info %}
-    <div class="row g-4 mb-4">
-      <!-- Left: CA Details -->
-      <div class="col-lg-6">
-        <div class="card border-0 shadow-sm h-100">
-          <div class="card-header bg-transparent fw-semibold border-bottom py-3 d-flex align-items-center" style="min-height:60px;">CA Details</div>
-          <div class="card-body">
-            <div class="row g-3">
-              {% set label_map = {
-                'commonName': 'Common Name',
-                'organizationName': 'Organization',
-                'countryName': 'Country',
-              } %}
-              {% for key, val in ca_info.subject.items() %}
-              <div class="col-sm-6">
-                <div class="cl-detail-label">{{ label_map.get(key, key) }}</div>
-                <strong>{{ val }}</strong>
-              </div>
-              {% endfor %}
-              <div class="col-sm-6">
-                <div class="cl-detail-label">Serial Number</div>
-                <code>{{ ca_info.serial }}</code>
-              </div>
-              <div class="col-sm-6">
-                <div class="cl-detail-label">Valid From</div>
-                {{ ca_info.not_before.strftime('%Y-%m-%d %H:%M UTC') }}
-              </div>
-              <div class="col-sm-6">
-                <div class="cl-detail-label">Valid Until</div>
-                <strong>{{ ca_info.not_after.strftime('%Y-%m-%d %H:%M UTC') }}</strong>
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
+{% set left = (ca_info.not_after - now).days %}
+<div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-3">
+  <div class="d-flex align-items-baseline flex-wrap gap-2">
+    <h3 class="fw-bold mb-0"><i class="bi bi-award-fill text-primary me-2" aria-hidden="true"></i>{{ ca_info.common_name or 'Certificate Authority' }}</h3>
+    <span class="text-muted small">root certificate authority</span>
+  </div>
+  <div class="d-flex gap-2 flex-wrap">
+    <a href="/admin/crl.pem" class="btn btn-outline-secondary btn-sm"><i class="bi bi-file-earmark-x me-1" aria-hidden="true"></i>Download CRL</a>
+    <a href="/ca.crt" class="btn btn-primary btn-sm"><i class="bi bi-download me-1" aria-hidden="true"></i>Download CA certificate</a>
+  </div>
+</div>
 
-      <!-- Right: CA Certificate (PEM) -->
-      <div class="col-lg-6">
-        <div class="card border-0 shadow-sm h-100">
-          <div class="card-header bg-transparent fw-semibold border-bottom py-3 d-flex justify-content-between align-items-center gap-2 flex-wrap" style="min-height:60px;">
-            <span>CA Certificate (PEM)</span>
-            <div class="d-flex gap-2">
-              <a href="/ca.crt" class="btn btn-primary btn-sm">
-                <i class="bi bi-download me-1"></i>Download CA Certificate
-              </a>
-              <a href="/admin/crl.pem" class="btn btn-outline-secondary btn-sm">
-                <i class="bi bi-file-earmark-x me-1"></i>Download CRL
-              </a>
-            </div>
-          </div>
-          <div class="card-body d-flex flex-column">
-            <textarea class="form-control font-monospace small flex-grow-1" rows="12" readonly
-                      onclick="this.select()">{{ ca_info.pem }}</textarea>
-          </div>
-        </div>
+<div class="card border-0 shadow-sm">
+  <div class="card-body py-3">
+    <dl class="cl-facts mb-0">
+      <div><dt>Organization</dt><dd>{{ ca_info.org or '—' }}</dd></div>
+      <div><dt>Country</dt><dd>{{ ca_info.country or '—' }}</dd></div>
+      <div><dt>Key</dt><dd>{{ ca_info.key }}</dd></div>
+      <div><dt>Valid from</dt><dd>{{ ca_info.not_before.strftime('%Y-%m-%d') }}</dd></div>
+      <div>
+        <dt>Valid until</dt>
+        <dd title="{{ ca_info.not_after.strftime('%Y-%m-%d %H:%M') }} UTC">
+          <span class="{{ 'text-danger fw-semibold' if left < 365 else '' }}">{{ ca_info.not_after.strftime('%Y-%m-%d') }}</span>
+          <span class="text-muted small">{% if left < 0 %}(expired){% elif left < 730 %}(in {{ left }} days){% else %}(in {{ left // 365 }} years){% endif %}</span>
+        </dd>
       </div>
+      <div><dt>Serial</dt><dd><code class="cl-ca-serial">{{ ca_info.serial }}</code></dd></div>
+      <div class="cl-fact-wide">
+        <dt>SHA-256 fingerprint</dt>
+        <dd class="d-flex align-items-start gap-2">
+          <code class="cl-ca-fp" id="caFingerprint">{{ ca_info.sha256 }}</code>
+          <button type="button" class="btn btn-link btn-sm p-0 flex-none" data-copy="#caFingerprint" aria-label="Copy fingerprint"><i class="bi bi-clipboard" aria-hidden="true"></i></button>
+        </dd>
+      </div>
+      {% if crl_url %}
+      <div class="cl-fact-wide"><dt>CRL published at</dt><dd><code class="cl-ca-fp">{{ crl_url }}</code></dd></div>
+      {% endif %}
+    </dl>
+    <p class="small text-muted mb-0 mt-3"><i class="bi bi-pc-display me-1" aria-hidden="true"></i>To trust certificates from this CA, install the CA certificate on each device:
+      see the <a href="/trust">Trust store guide</a> (Windows, macOS, Linux, browsers, Docker, Kubernetes).
+      Compare the fingerprint above with what the device shows.</p>
+  </div>
+  <details class="cl-detail-pem border-top">
+    <summary class="px-3 py-2 small fw-semibold">CA certificate (PEM)</summary>
+    <div class="px-3 pb-3">
+      <div class="d-flex justify-content-end mb-1">
+        <button type="button" class="btn btn-link btn-sm p-0" data-copy="#caPem"><i class="bi bi-clipboard me-1" aria-hidden="true"></i>Copy</button>
+      </div>
+      <textarea class="form-control font-monospace small" id="caPem" rows="8" readonly onclick="this.select()" aria-label="CA certificate PEM">{{ ca_info.pem }}</textarea>
     </div>
+  </details>
+</div>
+{% else %}
+<div class="alert alert-warning border-0 shadow-sm">
+  <i class="bi bi-exclamation-triangle-fill me-2" aria-hidden="true"></i>The CA is not set up yet. <a href="/admin/setup">Set up the CA</a>.
+</div>
+{% endif %}
+{% endblock %}
 
-    <div class="cl-info-panel">
-      <h6 class="fw-bold mb-2"><i class="bi bi-info-circle me-2"></i>Trust Store Installation</h6>
-      <p class="small text-muted mb-2">Install this CA certificate in your systems to trust all certificates issued by this CA.</p>
-      <div class="row g-3">
-        <div class="col-md-6">
-          <h6 class="fw-semibold small mb-1">Ubuntu/Debian</h6>
-          <pre class="cl-code-block small mb-0">cp ca.crt /usr/local/share/ca-certificates/
-update-ca-certificates</pre>
-        </div>
-        <div class="col-md-6">
-          <h6 class="fw-semibold small mb-1">RHEL/CentOS</h6>
-          <pre class="cl-code-block small mb-0">cp ca.crt /etc/pki/ca-trust/source/anchors/
-update-ca-trust</pre>
-        </div>
-        <div class="col-md-6">
-          <h6 class="fw-semibold small mb-1">macOS</h6>
-          <pre class="cl-code-block small mb-0">sudo security add-trusted-cert \
-  -d -r trustRoot \
-  -k /Library/Keychains/System.keychain ca.crt</pre>
-        </div>
-        <div class="col-md-6">
-          <h6 class="fw-semibold small mb-1">Kubernetes Secret</h6>
-          <pre class="cl-code-block small mb-0">kubectl create secret generic ca-cert \
-  --from-file=ca.crt=ca.crt</pre>
-        </div>
-      </div>
-    </div>
-    {% else %}
-    <div class="alert alert-warning border-0 shadow-sm">
-      <i class="bi bi-exclamation-triangle-fill me-2"></i>
-      CA is not initialized. <a href="/admin/setup">Set up the CA</a>.
-    </div>
-    {% endif %}
+{% block scripts %}
+<script>
+  document.querySelectorAll('[data-copy]').forEach((btn) => btn.addEventListener('click', () => {
+    const el = document.querySelector(btn.dataset.copy);
+    navigator.clipboard.writeText('value' in el ? el.value : el.textContent.trim())
+      .then(() => showCLToast('Copied.', 'success', 2000))
+      .catch(() => showCLToast('Copy failed: select the text and copy it manually.', 'warning'));
+  }));
+</script>
 {% endblock %}

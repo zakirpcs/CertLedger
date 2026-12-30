@@ -17,7 +17,7 @@ from ..models import CertificateRequest, CertStatus, User, AuditEvent
 from .. import backup as ca_backup
 from .. import audit, csrf, mailer, renewal
 from ..ca_ops import (certificate_file, ca_exists, init_ca, sign_csr, get_ca_info, generate_crl, parse_csr,
-                      check_cert_type, CA_CERT_PATH, CERT_TYPES, DEFAULT_CERT_TYPE)
+                      check_cert_type, CA_CERT_PATH, CERT_TYPES, DEFAULT_CERT_TYPE, CRL_URL)
 from ..auth import (USER_COOKIE, ADMIN_PASSWORD, hash_password, verify_password, password_problem, username_problem,
                     generate_password)
 from ..portal import require_admin
@@ -519,6 +519,8 @@ async def ca_info_page(request: Request, _=Depends(require_admin)):
     return templates.TemplateResponse("admin/ca_info.html", {
         "request": request,
         "ca_info": ca_info,
+        "crl_url": CRL_URL,
+        "now": datetime.datetime.now(datetime.timezone.utc),
     })
 
 
