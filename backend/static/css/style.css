@@ -1777,6 +1777,7 @@ body { background: #f8fafc; color: #1e293b; }
 .cl-issue-form .form-text { font-size: .8rem; margin-top: .2rem; }
 .cl-issue-section { font-size: .72rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase;
   color: var(--bs-secondary-color); margin: 1rem 0 .5rem; padding-top: .85rem; border-top: 1px solid var(--ent-border); }
+.cl-issue-note { text-transform: none; letter-spacing: 0; font-weight: 400; }
 .cl-issue-section:first-child { margin-top: 0; padding-top: 0; border-top: 0; }
 .cl-issue-types .btn { font-weight: 600; font-size: .9rem; padding: .45rem .5rem; white-space: nowrap; }
 @media (min-width: 1200px) {

@@ -38,21 +38,21 @@
             </div>
             <div class="form-text" id="iTypeDesc" aria-live="polite"></div>
           </div>
-          <div class="col-md-5">
+          <div class="col-md-6">
             <label class="form-label" for="iCn">Common Name <span class="text-danger">*</span></label>
             <input class="form-control" id="iCn" required maxlength="64" spellcheck="false">
             <div class="form-text" id="iCnHint"></div>
           </div>
-          <div class="col-md-7">
+          <div class="col-md-6">
             <label class="form-label" for="iSans">Subject Alternative Names</label>
-            <input class="form-control font-monospace" id="iSans" spellcheck="false" placeholder="api.example.com, 10.0.0.5, jane@example.com">
+            <input class="form-control" id="iSans" spellcheck="false" placeholder="api.example.com, 10.0.0.5, jane@example.com">
             <div class="form-text" id="iSansHint"></div>
           </div>
         </div>
 
-        <h6 class="cl-issue-section">Issued to</h6>
+        <h6 class="cl-issue-section">Issued to <span class="cl-issue-note" id="iUserHint">· link a portal account to list it in their My Certificates{% if not users %} (<a href="/admin/users">add users</a>){% endif %}</span></h6>
         <div class="row g-2 g-md-3 mb-1">
-          <div class="col-md-4">
+          <div class="col-sm-6 col-md-3">
             <label class="form-label" for="iUser">Portal account</label>
             <select class="form-select" id="iUser" aria-describedby="iUserHint">
               <option value="">Not linked</option>
@@ -60,13 +60,12 @@
               <option value="{{ u.id }}" data-name="{{ u.name }}" data-email="{{ u.email or '' }}" data-dept="{{ u.department or '' }}">{{ u.name }} · {{ u.email or u.username }}</option>
               {% endfor %}
             </select>
-            <div class="form-text" id="iUserHint">Shows it in their My Certificates.{% if not users %} <a href="/admin/users">Add users</a>{% endif %}</div>
           </div>
-          <div class="col-sm-6 col-md-4">
+          <div class="col-sm-6 col-md-3">
             <label class="form-label" for="iName">Name <span class="text-danger">*</span></label>
             <input class="form-control" id="iName" required maxlength="255" placeholder="Jane Smith">
           </div>
-          <div class="col-sm-6 col-md-4">
+          <div class="col-md-6">
             <label class="form-label" for="iEmail">Email <span class="text-danger">*</span></label>
             <input class="form-control" id="iEmail" type="email" required maxlength="255" placeholder="jane@example.com">
           </div>
