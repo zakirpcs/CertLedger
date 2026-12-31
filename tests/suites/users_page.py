@@ -26,7 +26,7 @@ with sync_playwright() as pw:
     p.on("pageerror", lambda e: errs.append(str(e))); p.on("console", lambda m: m.type == "error" and "status of 400" not in m.text and errs.append(m.text))
     p.goto(B + "/login"); p.fill("#login", "admin"); p.fill("#password", "TestAdmin-Pass-1234"); p.press("#password", "Enter")
     p.wait_for_url("**/admin/**")
-    p.goto(B + "/admin/setup"); p.fill('input[name="ca_cn"]', "UI Test CA"); p.fill('input[name="ca_org"]', "Test"); p.fill('input[name="ca_country"]', "BD"); p.click("form:not([action]) button[type=submit]")
+    p.goto(B + "/admin/setup"); p.fill('input[name="ca_cn"]', "UI Test CA"); p.fill('input[name="ca_org"]', "Test"); p.fill('input[name="ca_country"]', "BD"); p.click("form[action='/admin/setup'] button[type=submit]")
 
     # Empty list
     p.goto(B + "/admin/users")

@@ -118,7 +118,7 @@ r = a.post(B + "/admin/setup/restore", files={"backup_file": ("b.enc", blob)}, d
 check("wrong passphrase: clear error, nothing restored", r.status_code == 400 and "Wrong passphrase" in r.text and db("select count(*) from users") == "1")
 bad = bytearray(blob); bad[len(bad) // 2] ^= 0xFF
 r = a.post(B + "/admin/setup/restore", files={"backup_file": ("b.enc", bytes(bad))}, data={"passphrase": PASS})
-check("damaged file: refused", r.status_code == 400 and ("damaged" in r.text), re.search(r"bi-exclamation-triangle-fill me-2\"></i>([^<]+)", r.text).group(1) if r.status_code == 400 else r.status_code)
+check("damaged file: refused", r.status_code == 400 and ("damaged" in r.text), re.search(r"bi-exclamation-triangle-fill me-2\"[^>]*></i>([^<]+)", r.text).group(1) if r.status_code == 400 else r.status_code)
 # A damaged file can still decrypt (CBC has no integrity check); then the gzip stream fails part-way (CRC error).
 raw = subprocess.run(["openssl", "enc", "-d", "-aes-256-cbc", "-pbkdf2", "-iter", "600000", "-md", "sha256", "-in", str(W / "backup.tar.gz.enc"),
                       "-pass", f"pass:{PASS}"], capture_output=True).stdout

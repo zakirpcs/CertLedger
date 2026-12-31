@@ -6,80 +6,102 @@
 {% endblock %}
 
 {% block content %}
+{% set restoring = restore_error is defined and restore_error %}
 <div class="row justify-content-center">
-  <div class="col-lg-8 col-xl-7">
+  <div class="col-lg-7 col-xl-6">
     <div class="mb-3">
-      <h3 class="fw-bold mb-1"><i class="bi bi-award-fill text-primary me-2" aria-hidden="true"></i>Set up the Certificate Authority</h3>
-      <p class="text-muted mb-0">Create the root CA once. Every certificate CertLedger issues is signed by it.</p>
+      <h3 class="fw-bold mb-0"><i class="bi bi-award-fill text-primary me-2" aria-hidden="true"></i>Set up the CA</h3>
+      <p class="text-muted small mb-0">Done once. Every certificate CertLedger issues is signed by this CA.</p>
     </div>
 
     {% if error %}
-    <div class="alert alert-danger border-0 shadow-sm py-2">
-      <i class="bi bi-exclamation-triangle-fill me-2"></i><strong>Setup failed:</strong> {{ error }}
-    </div>
+    <div class="alert alert-danger border-0 shadow-sm py-2 small"><i class="bi bi-exclamation-triangle-fill me-2" aria-hidden="true"></i><strong>Setup failed:</strong> {{ error }}</div>
     {% endif %}
 
-    <div class="card shadow-sm border-0">
-      <div class="card-body p-3 p-md-4">
-        <form method="post">
-          <div class="row g-3">
-            <div class="col-12">
-              <label class="form-label fw-semibold" for="sCn">CA name <span class="text-danger">*</span></label>
-              <input type="text" class="form-control" id="sCn" name="ca_cn" required value="Internal Root CA"
-                     placeholder="e.g. Acme Corp Internal Root CA" aria-describedby="sCnHelp">
-              <div class="form-text" id="sCnHelp">Shown as the issuer on every certificate. It can't be changed later.</div>
+    <div class="card shadow-sm border-0 cl-setup-card">
+      <ul class="nav nav-tabs cl-trust-tabs px-2 pt-2" role="tablist">
+        <li class="nav-item" role="presentation"><button class="nav-link{{ '' if restoring else ' active' }}" id="t-new" data-bs-toggle="tab" data-bs-target="#tab-new" type="button" role="tab"
+          aria-controls="tab-new" aria-selected="{{ 'false' if restoring else 'true' }}"><i class="bi bi-shield-plus me-1" aria-hidden="true"></i>Create a new CA</button></li>
+        <li class="nav-item" role="presentation"><button class="nav-link{{ ' active' if restoring }}" id="t-restore" data-bs-toggle="tab" data-bs-target="#tab-restore" type="button" role="tab"
+          aria-controls="tab-restore" aria-selected="{{ 'true' if restoring else 'false' }}"><i class="bi bi-arrow-counterclockwise me-1" aria-hidden="true"></i>Restore from a backup</button></li>
+      </ul>
+      <div class="tab-content card-body">
+        <div class="tab-pane fade{{ '' if restoring else ' show active' }}" id="tab-new" role="tabpanel" aria-labelledby="t-new">
+          <form method="post" action="/admin/setup">
+            <div class="row g-2">
+              <div class="col-12">
+                <label class="cl-sub-label" for="sCn">CA name <span class="text-danger">*</span></label>
+                <input type="text" class="form-control form-control-sm" id="sCn" name="ca_cn" required value="Internal Root CA"
+                       placeholder="e.g. Acme Corp Internal Root CA" aria-describedby="sCnHelp">
+                <div class="form-text mt-1" id="sCnHelp">Shown as the issuer on every certificate; it can't be changed later.</div>
+              </div>
+              <div class="col-sm-5">
+                <label class="cl-sub-label" for="sOrg">Organisation <span class="text-danger">*</span></label>
+                <input type="text" class="form-control form-control-sm" id="sOrg" name="ca_org" required value="Internal" placeholder="e.g. Acme Corporation">
+              </div>
+              <div class="col-4 col-sm-3">
+                <label class="cl-sub-label" for="sCountry">Country <span class="text-danger">*</span></label>
+                <input type="text" class="form-control form-control-sm text-uppercase" id="sCountry" name="ca_country" required value="US" maxlength="2"
+                       minlength="2" placeholder="US" title="2-letter ISO country code" autocapitalize="characters">
+              </div>
+              <div class="col-8 col-sm-4">
+                <label class="cl-sub-label" for="sValidity">Valid for</label>
+                <select class="form-select form-select-sm" id="sValidity" name="validity_days">
+                  <option value="1825">5 years</option>
+                  <option value="3650" selected>10 years</option>
+                  <option value="7300">20 years</option>
+                </select>
+              </div>
             </div>
-            <div class="col-sm-5">
-              <label class="form-label fw-semibold" for="sOrg">Organization <span class="text-danger">*</span></label>
-              <input type="text" class="form-control" id="sOrg" name="ca_org" required value="Internal" placeholder="e.g. Acme Corporation">
+            <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mt-3">
+              <span class="small text-muted"><i class="bi bi-cpu me-1" aria-hidden="true"></i>4096-bit RSA key; takes a few seconds.</span>
+              <button type="submit" class="btn btn-primary btn-sm px-3" id="setupBtn"><i class="bi bi-shield-plus me-1" aria-hidden="true"></i>Create CA</button>
             </div>
-            <div class="col-4 col-sm-2">
-              <label class="form-label fw-semibold" for="sCountry">Country <span class="text-danger">*</span></label>
-              <input type="text" class="form-control text-uppercase" id="sCountry" name="ca_country" required value="US" maxlength="2"
-                     minlength="2" placeholder="US" title="2-letter ISO country code" autocapitalize="characters">
-            </div>
-            <div class="col-8 col-sm-5">
-              <label class="form-label fw-semibold" for="sValidity">Valid for</label>
-              <select class="form-select" id="sValidity" name="validity_days">
-                <option value="1825">5 years</option>
-                <option value="3650" selected>10 years</option>
-                <option value="7300">20 years</option>
-              </select>
-            </div>
-          </div>
-          <div class="d-flex align-items-center flex-wrap gap-3 mt-4">
-            <button type="submit" class="btn btn-primary px-4"><i class="bi bi-shield-plus me-2" aria-hidden="true"></i>Initialize CA</button>
-            <span class="small text-muted"><i class="bi bi-cpu me-1" aria-hidden="true"></i>Makes a 4096-bit RSA key; this takes a few seconds.</span>
-          </div>
-        </form>
-      </div>
-    </div>
+          </form>
+        </div>
 
-    <div class="card shadow-sm border-0 mt-3" id="restore">
-      <div class="card-body p-3 p-md-4">
-        <h6 class="fw-bold mb-1"><i class="bi bi-arrow-counterclockwise text-primary me-2" aria-hidden="true"></i>Or restore from a backup</h6>
-        <p class="text-muted small mb-3">Moving or recovering CertLedger? Restoring brings back the same CA, so issued certificates and installed
-          <code>ca.crt</code> files keep working, along with certificate records, revocations and user accounts.</p>
-        {% if restore_error %}
-        <div class="alert alert-danger border-0 small py-2" role="alert"><i class="bi bi-exclamation-triangle-fill me-2"></i>{{ restore_error }}</div>
-        {% endif %}
-        <form method="post" action="/admin/setup/restore" enctype="multipart/form-data" autocomplete="off">
-          <div class="row g-3 align-items-end">
-            <div class="col-md-5">
-              <label class="form-label fw-semibold" for="rFile">Backup file <span class="text-muted fw-normal">(.tar.gz.enc)</span></label>
-              <input class="form-control" type="file" id="rFile" name="backup_file" required accept=".enc">
+        <div class="tab-pane fade{{ ' show active' if restoring }}" id="tab-restore" role="tabpanel" aria-labelledby="t-restore">
+          <p class="text-muted small mb-2">Moving or recovering CertLedger? You get the same CA back, so issued certificates and installed
+            <code>ca.crt</code> files keep working, with all records, revocations and accounts.</p>
+          {% if restoring %}
+          <div class="alert alert-danger border-0 small py-2" role="alert"><i class="bi bi-exclamation-triangle-fill me-2" aria-hidden="true"></i>{{ restore_error }}</div>
+          {% endif %}
+          <form method="post" action="/admin/setup/restore" enctype="multipart/form-data" autocomplete="off">
+            <div class="row g-2 align-items-end">
+              <div class="col-sm-7">
+                <label class="cl-sub-label" for="rFile">Backup file <span class="text-muted fw-normal">(.tar.gz.enc)</span></label>
+                <input class="form-control form-control-sm" type="file" id="rFile" name="backup_file" required accept=".enc">
+              </div>
+              <div class="col-sm-5">
+                <label class="cl-sub-label" for="rPass">Passphrase</label>
+                <input class="form-control form-control-sm" type="password" id="rPass" name="passphrase" required autocomplete="off">
+              </div>
             </div>
-            <div class="col-md-4">
-              <label class="form-label fw-semibold" for="rPass">Passphrase</label>
-              <input class="form-control" type="password" id="rPass" name="passphrase" required autocomplete="off">
+            <div class="d-flex justify-content-end mt-3">
+              <button type="submit" class="btn btn-primary btn-sm px-3" id="restoreBtn"><i class="bi bi-upload me-1" aria-hidden="true"></i>Restore CA</button>
             </div>
-            <div class="col-md-3">
-              <button type="submit" class="btn btn-outline-primary w-100"><i class="bi bi-upload me-2" aria-hidden="true"></i>Restore CA</button>
-            </div>
-          </div>
-        </form>
+          </form>
+        </div>
       </div>
     </div>
   </div>
 </div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  // Both take a few seconds (key generation / key derivation): show progress and avoid double submits.
+  const busy = [['setupBtn', 'Creating CA…'], ['restoreBtn', 'Restoring…']].map(([id, label]) => {
+    const btn = document.getElementById(id);
+    const idle = btn.innerHTML;
+    btn.form.addEventListener('submit', () => {
+      if (!btn.form.checkValidity()) return;
+      btn.disabled = true;
+      btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1" aria-hidden="true"></span>' + label;
+    });
+    return [btn, idle];
+  });
+  // Back/forward cache: don't come back to a stuck button.
+  window.addEventListener('pageshow', () => busy.forEach(([btn, idle]) => { btn.disabled = false; btn.innerHTML = idle; }));
+</script>
 {% endblock %}
