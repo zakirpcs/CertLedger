@@ -6,6 +6,7 @@ import datetime
 from fastapi import APIRouter, Request, Form, UploadFile, File, Depends, HTTPException
 from fastapi.responses import HTMLResponse, RedirectResponse, Response, JSONResponse
 from fastapi.templating import Jinja2Templates
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from ..database import get_db
@@ -474,6 +475,8 @@ async def status_page(request: Request, id: str = "", status: str = "", db: Sess
     if status in ("pending", "issued", "revoked", "rejected"):
         query = query.filter(CertificateRequest.status == status)
     my_requests = [] if cert_req else query.order_by(CertificateRequest.submitted_at.desc()).all()
+    tally = dict(db.query(CertificateRequest.status, func.count(CertificateRequest.id))
+                 .filter(CertificateRequest.user_id == user.id).group_by(CertificateRequest.status).all())
     return templates.TemplateResponse("status.html", {
         "request": request,
         "now_naive": datetime.datetime.utcnow(),
@@ -484,6 +487,7 @@ async def status_page(request: Request, id: str = "", status: str = "", db: Sess
         "not_found": bool(id and not cert_req),
         "status_filter": status,
         "my_requests": my_requests,
+        "tally": {str(getattr(k, "value", k)): v for k, v in tally.items()},
     })
 
 

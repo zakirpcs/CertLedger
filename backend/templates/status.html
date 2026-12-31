@@ -2,68 +2,64 @@
 {% block title %}Check Status{% endblock %}
 
 {% block content %}
-{% set badge_map = {'pending': 'warning', 'issued': 'success', 'revoked': 'danger', 'rejected': 'secondary'} %}
+{% set soft = {'pending': 'warning', 'issued': 'success', 'revoked': 'danger', 'rejected': 'secondary'} %}
+{% set label = {'pending': 'Pending', 'issued': 'Issued', 'revoked': 'Revoked', 'rejected': 'Rejected'} %}
 <div class="row justify-content-center">
-  <div class="col-lg-{{ '7' if cert_req else '9' }}">
+  <div class="col-xl-10">
 
-    {% if cert_req %}
-    <a href="/status" class="small text-decoration-none d-inline-block mb-3"><i class="bi bi-arrow-left me-1"></i>All my certificates</a>
-    <h2 class="fw-bold mb-4"><i class="bi bi-file-earmark-lock2 text-primary me-2"></i>{{ cert_req.common_name or 'Certificate request' }}</h2>
-    {% else %}
-    <div class="d-flex align-items-end justify-content-between flex-wrap gap-3 mb-4">
-      <div>
-        <h2 class="fw-bold mb-1"><i class="bi bi-card-list text-primary me-2"></i>My Certificates</h2>
-        <p class="text-muted mb-0">Your certificate requests and issued certificates.</p>
+  {% if not cert_req %}
+    {% set total = tally.values() | sum %}
+    <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-3">
+      <div class="d-flex align-items-baseline flex-wrap gap-2">
+        <h3 class="fw-bold mb-0"><i class="bi bi-card-list text-primary me-2" aria-hidden="true"></i>My certificates</h3>
+        <span class="text-muted small">{{ total }} request{{ '' if total == 1 else 's' }}</span>
       </div>
-      <a href="/generate" class="btn btn-primary"><i class="bi bi-plus-lg me-1"></i>New request</a>
+      <div class="d-flex gap-2">
+        <a href="/submit" class="btn btn-outline-secondary btn-sm"><i class="bi bi-upload me-1" aria-hidden="true"></i>Upload CSR</a>
+        <a href="/generate" class="btn btn-primary btn-sm"><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>New request</a>
+      </div>
     </div>
 
     {% if not_found %}
-    <div class="alert alert-warning border-0 shadow-sm">
-      <i class="bi bi-exclamation-triangle-fill me-2"></i>
-      No request of yours has the ID <strong>{{ query_id }}</strong>.
-    </div>
+    <div class="alert alert-warning border-0 shadow-sm py-2"><i class="bi bi-exclamation-triangle-fill me-2" aria-hidden="true"></i>No request of yours has the ID <strong>{{ query_id }}</strong>.</div>
     {% endif %}
 
-    <div class="d-flex gap-2 flex-wrap mb-3" role="group" aria-label="Filter by status">
-      {% for key, label in [('', 'All'), ('pending', 'Pending'), ('issued', 'Issued'), ('revoked', 'Revoked'), ('rejected', 'Rejected')] %}
-      <a href="/status{{ '?status=' ~ key if key else '' }}"
-         class="btn btn-sm {{ 'btn-primary' if status_filter == key else 'btn-outline-secondary' }}"
-         {% if status_filter == key %}aria-current="true"{% endif %}>{{ label }}</a>
-      {% endfor %}
-    </div>
+    <div class="card shadow-sm border-0">
+      {% if total %}
+      <div class="d-flex gap-1 flex-wrap p-2 p-md-3 border-bottom" role="group" aria-label="Filter by status">
+        {% for key, text in [('', 'All'), ('pending', 'Pending'), ('issued', 'Issued'), ('revoked', 'Revoked'), ('rejected', 'Rejected')] %}
+        {% set n = total if not key else tally.get(key, 0) %}
+        <a href="/status{{ '?status=' ~ key if key else '' }}"
+           class="btn btn-sm cl-user-filter {{ 'btn-primary' if status_filter == key else 'btn-outline-secondary' }}"
+           {% if status_filter == key %}aria-current="true"{% endif %}>{{ text }} <span class="cl-user-filter-n">{{ n }}</span></a>
+        {% endfor %}
+      </div>
+      {% endif %}
 
-    <div class="card shadow-sm border-0 mb-4">
       {% if my_requests %}
       <div class="table-responsive">
-        <table class="table table-hover mb-0 align-middle cl-stack">
+        <table class="table table-sm table-hover mb-0 align-middle cl-cert-table cl-my-table">
           <thead class="table-light">
-            <tr>
-              <th>Common Name</th>
-              <th>Type</th>
-              <th>Status</th>
-              <th>Submitted</th>
-              <th>Expires</th>
-              <th></th>
-            </tr>
+            <tr><th>Certificate</th><th>Type</th><th>Status</th><th>Requested</th><th>Expires</th><th><span class="visually-hidden">Actions</span></th></tr>
           </thead>
           <tbody>
             {% for r in my_requests %}
             {% set ct = CERT_TYPES.get(r.cert_type or 'both') %}
+            {% set left = (r.expires_at - now_naive).days if r.expires_at else none %}
+            {% set soon = r.status == 'issued' and left is not none and left < 30 %}
             <tr>
-              <td><strong class="small">{{ r.common_name or '—' }}</strong></td>
-              <td><span class="badge cl-type-badge cl-type-{{ r.cert_type or 'both' }}" title="{{ ct.desc }}">{{ ct.label }}</span></td>
-              <td><span class="badge bg-{{ badge_map.get(r.status, 'secondary') }}">{{ r.status | upper }}</span></td>
-              <td class="text-muted small">{{ r.submitted_at.strftime('%Y-%m-%d') if r.submitted_at else '—' }}</td>
-              <td class="small">{{ r.expires_at.strftime('%Y-%m-%d') if r.expires_at else '—' }}</td>
-              <td class="text-end text-nowrap">
+              <td class="cl-cert-name"><a href="/status?id={{ r.tracking_id }}">{{ r.common_name or 'Certificate request' }}</a></td>
+              <td class="cl-cert-type"><span class="badge cl-type-badge cl-type-{{ r.cert_type or 'both' }}" title="{{ ct.desc }}">{{ ct.label }}</span></td>
+              <td class="cl-cert-state"><span class="badge cl-dash-status bg-{{ soft.get(r.status, 'secondary') }}-subtle text-{{ soft.get(r.status, 'secondary') }}-emphasis">{{ label.get(r.status, r.status) }}</span></td>
+              <td class="cl-cert-who text-muted"><span class="d-lg-none">Requested </span>{{ r.submitted_at.strftime('%Y-%m-%d') if r.submitted_at else '—' }}</td>
+              <td class="cl-cert-expires{{ ' text-danger fw-semibold' if soon }}{{ ' cl-my-noexp' if not (r.status == 'issued' and r.expires_at) }}"{% if left is not none and r.status == 'issued' %} title="{{ left }} days left"{% endif %}>
+                {% if r.status == 'issued' and r.expires_at %}<span class="d-lg-none">Expires </span>{{ r.expires_at.strftime('%Y-%m-%d') }}{% else %}<span class="text-muted">—</span>{% endif %}</td>
+              <td class="cl-cert-act text-end text-nowrap">
                 {% if r.status == 'issued' %}
-                <a href="/download/{{ r.tracking_id }}" class="btn btn-sm btn-outline-success" title="Download certificate (.crt)" aria-label="Download {{ r.common_name }} certificate"><i class="bi bi-download"></i></a>
-                {% set soon = r.expires_at and (r.expires_at - now_naive).days < 30 %}
-                <a href="/generate?renew={{ r.tracking_id }}" class="btn btn-sm {{ 'btn-warning' if soon else 'btn-outline-primary' }}"
-                   title="Renew: request a replacement with a new key" aria-label="Renew {{ r.common_name }}"><i class="bi bi-arrow-repeat"></i>{% if soon %}<span class="ms-1">Renew</span>{% endif %}</a>
+                <a href="/generate?renew={{ r.tracking_id }}" class="btn btn-sm py-0 px-2 {{ 'btn-warning' if soon else 'btn-outline-primary' }}"
+                   title="Renew: request a replacement with a new key" aria-label="Renew {{ r.common_name }}"><i class="bi bi-arrow-repeat" aria-hidden="true"></i>{% if soon %}<span class="ms-1">Renew</span>{% endif %}</a>
+                <a href="/download/{{ r.tracking_id }}" class="btn btn-sm btn-outline-success py-0 px-2" title="Download certificate (.crt)" aria-label="Download {{ r.common_name }} certificate"><i class="bi bi-download" aria-hidden="true"></i></a>
                 {% endif %}
-                <a href="/status?id={{ r.tracking_id }}" class="btn btn-sm btn-outline-secondary"><i class="bi bi-eye me-1"></i>Open</a>
               </td>
             </tr>
             {% endfor %}
@@ -71,159 +67,99 @@
         </table>
       </div>
       {% else %}
-      <div class="card-body py-5 text-center text-muted">
-        <i class="bi bi-inbox fs-2 mb-2 d-block"></i>
-        {% if status_filter %}No {{ status_filter }} requests.{% else %}You haven't requested any certificates yet.{% endif %}
-        <div class="mt-3"><a href="/generate" class="btn btn-sm btn-primary">Generate a CSR</a></div>
+      <div class="card-body py-5 text-center text-muted small">
+        <i class="bi bi-inbox fs-3 d-block mb-2" aria-hidden="true"></i>
+        {% if status_filter %}No {{ status_filter }} requests. <a href="/status">Show all</a>
+        {% else %}You haven't requested any certificates yet.
+        <div class="mt-3"><a href="/generate" class="btn btn-sm btn-primary">Generate a key &amp; CSR</a></div>{% endif %}
       </div>
       {% endif %}
     </div>
+
+  {% else %}
+    {% set st = cert_req.status %}
+    {% set ct = CERT_TYPES.get(cert_req.cert_type or 'both') %}
+    {% set left = (cert_req.expires_at - now_naive).days if cert_req.expires_at else none %}
+    <a href="/status" class="small text-decoration-none d-inline-block mb-2"><i class="bi bi-arrow-left me-1" aria-hidden="true"></i>My certificates</a>
+    <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-3">
+      <div class="d-flex align-items-center flex-wrap gap-2 min-w-0">
+        <h3 class="cl-detail-cn mb-0">{{ cert_req.common_name or 'Certificate request' }}</h3>
+        <span class="badge cl-dash-status bg-{{ soft.get(st, 'secondary') }}-subtle text-{{ soft.get(st, 'secondary') }}-emphasis">{{ label.get(st, st) }}</span>
+        <span class="badge cl-type-badge cl-type-{{ cert_req.cert_type or 'both' }}" title="{{ ct.desc }}">{{ ct.label }}</span>
+      </div>
+      {% if st == 'issued' %}
+      <div class="d-flex gap-2 flex-wrap">
+        <a href="/generate?renew={{ cert_req.tracking_id }}" class="btn btn-sm {{ 'btn-warning' if left is not none and left < 30 else 'btn-outline-primary' }}" title="Request a replacement with a new key"><i class="bi bi-arrow-repeat me-1" aria-hidden="true"></i>Renew</a>
+        <div class="btn-group btn-group-sm">
+          <a href="/download/{{ cert_req.tracking_id }}" class="btn btn-success"><i class="bi bi-download me-1" aria-hidden="true"></i>Download .crt</a>
+          <a href="/download/{{ cert_req.tracking_id }}?format=chain" class="btn btn-outline-success" title="Certificate followed by the CA certificate: what a server should send">Full chain</a>
+        </div>
+      </div>
+      {% endif %}
+    </div>
+
+    {% if st != 'issued' %}
+    <div class="alert alert-{{ soft.get(st, 'secondary') }} border-0 py-2 small d-flex gap-2" role="status">
+      {% if st == 'pending' %}<i class="bi bi-hourglass-split" aria-hidden="true"></i><span>Waiting for a CA administrator to review it. You'll find the certificate here once it's issued.</span>
+      {% elif st == 'revoked' %}<i class="bi bi-x-circle-fill" aria-hidden="true"></i><span>Revoked{% if cert_req.revocation_reason %} ({{ cert_req.revocation_reason }}){% endif %}: servers that check the CRL refuse it. Request a new certificate if you still need one.</span>
+      {% elif st == 'rejected' %}<i class="bi bi-slash-circle-fill" aria-hidden="true"></i><span>Not approved.{% if cert_req.admin_notes %} Notes: {{ cert_req.admin_notes }}{% endif %}</span>{% endif %}
+    </div>
     {% endif %}
 
-    {% if cert_req %}
-    <!-- Status Banner -->
-    {% set status_map = {
-      'pending':  ('warning', 'hourglass-split', 'Pending Review'),
-      'issued':   ('success', 'check-circle-fill', 'Certificate Issued'),
-      'revoked':  ('danger', 'x-circle-fill', 'Certificate Revoked'),
-      'rejected': ('secondary', 'slash-circle-fill', 'Request Rejected'),
-    } %}
-    {% set s = status_map.get(cert_req.status, ('secondary', 'question-circle', cert_req.status)) %}
-    <div class="alert alert-{{ s[0] }} border-0 shadow-sm d-flex align-items-center gap-3 mb-4">
-      <i class="bi bi-{{ s[1] }} fs-3"></i>
-      <div>
-        <div class="fw-bold fs-5">{{ s[2] }}</div>
-        <div class="small">
-          {% if cert_req.status == 'pending' %}
-            Your request is in the queue and will be reviewed by the CA administrator.
-          {% elif cert_req.status == 'issued' %}
-            Your certificate is ready for download below.
-          {% elif cert_req.status == 'revoked' %}
-            This certificate has been revoked. Reason: {{ cert_req.revocation_reason or 'Unspecified' }}
-          {% elif cert_req.status == 'rejected' %}
-            Your request was not approved.
-            {% if cert_req.admin_notes %}Notes: {{ cert_req.admin_notes }}{% endif %}
-          {% endif %}
+    <div class="row g-3">
+      <div class="{{ 'col-lg-6' if st == 'issued' else 'col-12' }}">
+        <div class="card shadow-sm border-0 h-100">
+          <div class="card-body">
+            <dl class="cl-facts {{ 'cl-my-facts' if st == 'issued' }} mb-0">
+              {% if sans %}<div class="cl-fact-wide"><dt>Names</dt><dd class="d-flex flex-wrap gap-1">{% for san in sans %}<span class="badge bg-light text-dark border fw-normal">{{ san }}</span>{% endfor %}</dd></div>{% endif %}
+              <div><dt>Requested</dt><dd>{{ cert_req.submitted_at.strftime('%Y-%m-%d %H:%M') if cert_req.submitted_at else '—' }}</dd></div>
+              {% if st in ('issued', 'revoked') %}
+              <div><dt>Issued</dt><dd>{{ cert_req.issued_at.strftime('%Y-%m-%d %H:%M') if cert_req.issued_at else '—' }}</dd></div>
+              <div><dt>Expires</dt><dd class="{{ 'text-danger fw-semibold' if st == 'issued' and left is not none and left < 30 }}">{{ cert_req.expires_at.strftime('%Y-%m-%d') if cert_req.expires_at else '—' }}{% if st == 'issued' and left is not none %} <span class="text-muted small fw-normal">({{ 'expired' if left < 0 else 'in ' ~ left ~ ' day' ~ ('' if left == 1 else 's') }})</span>{% endif %}</dd></div>
+              <div><dt>Serial</dt><dd class="font-monospace small text-break">{{ cert_req.serial_number or '—' }}</dd></div>
+              {% endif %}
+              <div class="cl-fact-wide"><dt>Tracking ID</dt><dd class="font-monospace small text-break">{{ cert_req.tracking_id }}</dd></div>
+            </dl>
+            {% if st == 'issued' %}
+            <div class="small text-muted border-top mt-3 pt-2">Also: <a href="/ca.crt">CA certificate</a> · <a href="/crl.pem" title="Certificate Revocation List: lets mTLS servers refuse revoked certificates">CRL</a> · <a href="/trust">Trust store guide</a></div>
+            {% endif %}
+          </div>
         </div>
       </div>
-    </div>
 
-    <!-- Details -->
-    <div class="card shadow-sm border-0 mb-3">
-      <div class="card-header bg-transparent fw-semibold py-3">
-        <i class="bi bi-card-list me-2"></i>Request Details
-      </div>
-      <div class="card-body">
-        <div class="row g-3">
-          <div class="col-sm-6">
-            <div class="cl-detail-label">Tracking ID</div>
-            <code class="small">{{ cert_req.tracking_id }}</code>
-          </div>
-          <div class="col-sm-6">
-            <div class="cl-detail-label">Status</div>
-            <span class="badge bg-{{ s[0] }} px-2 py-1">{{ cert_req.status | upper }}</span>
-          </div>
-          <div class="col-sm-6">
-            <div class="cl-detail-label">Common Name</div>
-            <strong>{{ cert_req.common_name or '—' }}</strong>
-          </div>
-          <div class="col-sm-6">
-            <div class="cl-detail-label">Requester</div>
-            {{ cert_req.requester_name }}
-          </div>
-          <div class="col-sm-6">
-            <div class="cl-detail-label">Certificate Type</div>
-            {% set ct = CERT_TYPES.get(cert_req.cert_type or 'both') %}
-            <span class="badge cl-type-badge cl-type-{{ cert_req.cert_type or 'both' }}" title="{{ ct.desc }}">{{ ct.label }}</span>
-          </div>
-          <div class="col-sm-6">
-            <div class="cl-detail-label">Submitted</div>
-            {{ cert_req.submitted_at.strftime('%Y-%m-%d %H:%M UTC') if cert_req.submitted_at else '—' }}
-          </div>
-          {% if cert_req.status == 'issued' %}
-          <div class="col-sm-6">
-            <div class="cl-detail-label">Issued</div>
-            {{ cert_req.issued_at.strftime('%Y-%m-%d %H:%M UTC') if cert_req.issued_at else '—' }}
-          </div>
-          <div class="col-sm-6">
-            <div class="cl-detail-label">Expires</div>
-            <strong>{{ cert_req.expires_at.strftime('%Y-%m-%d %H:%M UTC') if cert_req.expires_at else '—' }}</strong>
-          </div>
-          <div class="col-sm-6">
-            <div class="cl-detail-label">Serial Number</div>
-            <code>{{ cert_req.serial_number or '—' }}</code>
-          </div>
-          {% endif %}
-          {% if sans %}
-          <div class="col-12">
-            <div class="cl-detail-label">Subject Alternative Names</div>
-            <div class="d-flex flex-wrap gap-1">
-              {% for san in sans %}
-              <span class="badge bg-light text-dark border">{{ san }}</span>
-              {% endfor %}
+      {% if st == 'issued' %}
+      <div class="col-lg-6">
+        <form id="p12Form" class="card shadow-sm border-0 h-100" autocomplete="off">
+          <div class="card-body">
+            <div class="fw-semibold mb-1"><i class="bi bi-box-seam me-1 text-primary" aria-hidden="true"></i>Create a .p12 bundle
+              {% if cert_req.cert_type in ('client', 'both') %}<span class="badge bg-primary-subtle text-primary-emphasis ms-1 fw-normal">for mTLS clients</span>{% endif %}</div>
+            <p class="small text-muted mb-2">Your key, this certificate and the CA in one password-protected file, for Windows, macOS, browsers and tools.
+              Pick the <strong>.key</strong> you saved: it's read here and never uploaded.</p>
+            <div class="row g-2">
+              <div class="col-12">
+                <label class="form-label small fw-semibold mb-1" for="p12Key">Private key (.key)</label>
+                <input class="form-control form-control-sm" type="file" id="p12Key" accept=".key,.pem,.txt" required>
+              </div>
+              <div class="col-sm-6">
+                <label class="form-label small fw-semibold mb-1" for="p12Pass">Bundle password</label>
+                <input class="form-control form-control-sm" type="password" id="p12Pass" minlength="8" required autocomplete="new-password">
+              </div>
+              <div class="col-sm-6">
+                <label class="form-label small fw-semibold mb-1" for="p12Pass2">Repeat</label>
+                <input class="form-control form-control-sm" type="password" id="p12Pass2" minlength="8" required autocomplete="new-password">
+              </div>
             </div>
-          </div>
-          {% endif %}
-        </div>
-      </div>
-    </div>
-
-    {% if cert_req.status == 'issued' %}
-    <div class="d-flex gap-2 flex-wrap mb-3">
-      <a href="/download/{{ cert_req.tracking_id }}" class="btn btn-success">
-        <i class="bi bi-download me-2"></i>Download Certificate (.crt)
-      </a>
-      <a href="/download/{{ cert_req.tracking_id }}?format=chain" class="btn btn-outline-success"
-         title="Certificate followed by the CA certificate: what a server should send">
-        <i class="bi bi-link-45deg me-1"></i>Full Chain (.pem)
-      </a>
-      <a href="/ca.crt" class="btn btn-outline-secondary">
-        <i class="bi bi-download me-2"></i>CA Certificate
-      </a>
-      <a href="/crl.pem" class="btn btn-outline-secondary" title="Certificate Revocation List: lets mTLS servers refuse revoked certificates">
-        <i class="bi bi-file-earmark-x me-1"></i>CRL
-      </a>
-      <a href="/generate?renew={{ cert_req.tracking_id }}" class="btn btn-outline-primary" title="Request a replacement with a new key">
-        <i class="bi bi-arrow-repeat me-1"></i>Renew
-      </a>
-    </div>
-
-    <!-- PKCS#12 bundle: assembled in this browser from the user's own key -->
-    <div class="card shadow-sm border-0 mb-3" id="p12Card">
-      <div class="card-header bg-transparent fw-semibold py-3">
-        <i class="bi bi-file-earmark-lock2 me-2"></i>Create a .p12 bundle
-        {% if cert_req.cert_type in ('client', 'both') %}<span class="badge bg-primary-subtle text-primary-emphasis ms-2">For mTLS clients</span>{% endif %}
-      </div>
-      <div class="card-body">
-        <p class="small text-muted mb-3">
-          A .p12 (also called .pfx) file holds your private key, this certificate and the CA in one password-protected file:
-          import it into Windows, macOS, a browser or a tool to use the certificate{% if cert_req.cert_type in ('client', 'both') %} as an mTLS client{% endif %}.
-          Choose the <strong>.key</strong> file you saved when you generated the request. It is read only by this browser and never uploaded.
-        </p>
-        <form id="p12Form" class="row g-3" autocomplete="off">
-          <div class="col-md-6">
-            <label class="form-label fw-semibold small" for="p12Key">Your private key (.key)</label>
-            <input class="form-control" type="file" id="p12Key" accept=".key,.pem,.txt" required>
-          </div>
-          <div class="col-md-3">
-            <label class="form-label fw-semibold small" for="p12Pass">Bundle password</label>
-            <input class="form-control" type="password" id="p12Pass" minlength="8" required autocomplete="new-password">
-          </div>
-          <div class="col-md-3">
-            <label class="form-label fw-semibold small" for="p12Pass2">Repeat password</label>
-            <input class="form-control" type="password" id="p12Pass2" minlength="8" required autocomplete="new-password">
-          </div>
-          <div class="col-12 d-flex align-items-center gap-3">
-            <button type="submit" class="btn btn-primary" id="p12Btn"><i class="bi bi-box-seam me-2"></i>Create .p12</button>
-            <span class="small text-danger" id="p12Error" role="alert"></span>
+            <div class="d-flex align-items-center gap-2 mt-3">
+              <button type="submit" class="btn btn-primary btn-sm" id="p12Btn"><i class="bi bi-box-seam me-1" aria-hidden="true"></i>Create .p12</button>
+              <span class="small text-danger" id="p12Error" role="alert"></span>
+            </div>
+            <textarea id="p12Cert" hidden>{{ cert_req.certificate_pem }}</textarea>
           </div>
         </form>
-        <textarea id="p12Cert" hidden>{{ cert_req.certificate_pem }}</textarea>
       </div>
+      {% endif %}
     </div>
-    {% endif %}
-
-    {% endif %}
+  {% endif %}
 
   </div>
 </div>
