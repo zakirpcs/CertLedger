@@ -2150,3 +2150,9 @@ body { background: #f8fafc; color: #1e293b; }
 .gen-out-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 6px; font-size: .875rem; }
 .gen-out-warn { font-size: .8rem; color: #b45309; margin: 0 0 6px; }
 .gen-compact .gen-pem-box { height: 96px; border: 1px solid var(--ent-border); border-radius: 8px; padding: 8px 10px; }
+
+/* Upload CSR: compact */
+.cl-submit-card .card-body { padding: 14px 16px; }
+.cl-sub-label { display: block; font-size: .8125rem; font-weight: 600; margin-bottom: 4px; }
+.cl-upload-area.cl-upload-slim { padding: 12px 14px; justify-content: flex-start; }
+.cl-upload-slim .cl-upload-clear { position: relative; z-index: 2; margin-left: auto; }
