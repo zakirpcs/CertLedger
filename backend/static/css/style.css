@@ -2009,6 +2009,7 @@ body { background: #f8fafc; color: #1e293b; }
 .cl-add-user .modal-footer > * { margin: 0; }
 .cl-add-user .modal-footer .btn { font-size: .85rem; padding: 7px 16px; }
 .cl-add-user .modal-body > .alert { margin: 14px 0 0; }
+.cl-add-user [hidden] { display: none !important; }  /* beats .d-flex / .row */
 .cl-modal-note { font-size: .75rem; color: var(--ent-text-muted); display: inline-flex; align-items: center; gap: 6px; }
 @media (max-width: 575.98px) {
   .cl-modal-note { width: 100%; }

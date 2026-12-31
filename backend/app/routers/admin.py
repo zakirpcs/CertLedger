@@ -683,23 +683,20 @@ def _users_page(request: Request, db: Session, q: str = "", status: str = "", **
            "q": q, "status": status if status in USER_FILTERS else "", "state_of": _user_state,
            "me": request.state.user, "error": None, "notice": None, "temp_password": None, "temp_for": None,
            "created": None, "add_form": {"password_mode": "generate", "role": "user"}, "add_errors": {},
-           "open_add": request.query_params.get("add") == "1"}
+           "open_add": request.query_params.get("add") == "1", "edit_target": None, "edit_form": {}, "edit_errors": {}}
+    edit_id = request.query_params.get("edit", "")
+    if edit_id.isdigit() and "edit_target" not in extra:
+        target = db.get(User, int(edit_id))
+        if target:
+            ctx.update(edit_target=target, edit_form=_account_form(target))
     ctx.update(extra)
-    failed = extra.get("error") or extra.get("add_errors")
+    failed = extra.get("error") or extra.get("add_errors") or extra.get("edit_errors")
     return templates.TemplateResponse("admin/users.html", ctx, status_code=400 if failed else 200)
 
 
 @router.get("/users", response_class=HTMLResponse)
 async def users_list(request: Request, q: str = "", status: str = "", db: Session = Depends(get_db), _=Depends(require_admin)):
     return _users_page(request, db, q=q, status=status)
-
-
-def _user_form(request: Request, form: dict | None = None, errors: dict | None = None, editing: User | None = None,
-               status_code: int = 200):
-    return templates.TemplateResponse("admin/user_form.html", {
-        "request": request, "form": form or {"password_mode": "generate", "role": "user"}, "errors": errors or {},
-        "editing": editing, "roles": ROLES, "is_self": bool(editing and editing.id == request.state.user.id),
-    }, status_code=status_code)
 
 
 def _clean_account_fields(db: Session, name: str, username: str, email: str, department: str, role: str,
@@ -780,11 +777,16 @@ def _get_user_or_404(db: Session, user_id: int) -> User:
     return user
 
 
-@router.get("/users/{user_id}/edit", response_class=HTMLResponse)
-async def edit_user_page(user_id: int, request: Request, db: Session = Depends(get_db), _=Depends(require_admin)):
+def _account_form(user: User) -> dict:
+    return {"name": user.name, "username": user.username, "email": user.email or "",
+            "department": user.department or "", "role": user.role}
+
+
+@router.get("/users/{user_id}/edit")
+async def edit_user_page(user_id: int, db: Session = Depends(get_db), _=Depends(require_admin)):
+    # Editing happens in a dialog on the users page; keep links (activity log, certificates) working.
     user = _get_user_or_404(db, user_id)
-    return _user_form(request, {"name": user.name, "username": user.username, "email": user.email or "",
-                                "department": user.department or "", "role": user.role}, editing=user)
+    return RedirectResponse(f"/admin/users?edit={user.id}", status_code=303)
 
 
 @router.post("/users/{user_id}/edit", response_class=HTMLResponse)
@@ -807,7 +809,7 @@ async def edit_user(
         elif user.is_active and not _other_active_admins(db, user):
             errors["role"] = "This is the only active administrator. Make someone else an administrator first."
     if errors:
-        return _user_form(request, form, errors, editing=user, status_code=400)
+        return _users_page(request, db, edit_target=user, edit_form=form, edit_errors=errors)
     before = {"name": user.name, "username": user.username, "email": user.email or "",
               "department": user.department or "", "role": user.role}
     user.name, user.username, user.email = form["name"], form["username"], form["email"] or None

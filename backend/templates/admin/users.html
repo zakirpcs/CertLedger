@@ -90,7 +90,7 @@
         {% set nc = cert_counts.get(u.id, 0) %}
         <tr class="{{ 'cl-user-off' if st == 'disabled' else '' }}">
           <td class="cl-cert-name cl-user-name"{% if u.department %} title="{{ u.department }}"{% endif %}>
-            <a href="/admin/users/{{ u.id }}/edit">{{ u.name }}</a>{% if mine %} <span class="text-muted small">(you)</span>{% endif %}
+            <a href="/admin/users/{{ u.id }}/edit" class="cl-edit-user" data-user="{{ {'id': u.id, 'name': u.name, 'username': u.username, 'email': u.email or '', 'department': u.department or '', 'role': u.role, 'self': mine} | tojson | forceescape }}">{{ u.name }}</a>{% if mine %} <span class="text-muted small">(you)</span>{% endif %}
             <span class="cl-user-login">{{ u.username }}</span>
           </td>
           <td class="cl-user-email">{{ u.email or '—' }}</td>
@@ -113,7 +113,7 @@
                 Actions <i class="bi bi-chevron-down small" aria-hidden="true"></i>
               </button>
               <ul class="dropdown-menu dropdown-menu-end shadow-sm cl-user-menu">
-                <li><a class="dropdown-item" href="/admin/users/{{ u.id }}/edit"><i class="bi bi-pencil" aria-hidden="true"></i>Edit</a></li>
+                <li><a class="dropdown-item cl-edit-user" href="/admin/users/{{ u.id }}/edit" data-user="{{ {'id': u.id, 'name': u.name, 'username': u.username, 'email': u.email or '', 'department': u.department or '', 'role': u.role, 'self': mine} | tojson | forceescape }}"><i class="bi bi-pencil" aria-hidden="true"></i>Edit</a></li>
                 <li><form method="post" action="/admin/users/{{ u.id }}/reset">
                   <button type="button" class="dropdown-item"
                           data-confirm-msg="Reset the password for {{ u.name }}? A new temporary password will be shown, and they will be signed out." data-confirm-type="warning">
@@ -281,6 +281,68 @@
     </form>
   </div>
 </div>
+
+{% set t = edit_target %}{% set ef = edit_form %}{% set ee = edit_errors %}
+{% set e_self = t and me and t.id == me.id %}
+{% set e_first = (['name', 'username', 'email'] | select('in', ee) | list | first) if ee else 'name' %}
+<div class="modal fade cl-add-user" id="editUserModal" tabindex="-1" aria-labelledby="editUserTitle" aria-hidden="true"
+     data-open="{{ 'true' if t else 'false' }}" data-first="{{ e_first }}">
+  <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
+    <form method="post" {% if t %}action="/admin/users/{{ t.id }}/edit"{% endif %} class="modal-content" autocomplete="off" novalidate id="editUserForm">
+      <div class="modal-header">
+        <span class="cl-modal-icon" aria-hidden="true"><i class="bi bi-pencil-square"></i></span>
+        <div class="me-auto">
+          <h5 class="modal-title" id="editUserTitle">Edit <span id="eTitleName">{{ t.name if t else 'user' }}</span></h5>
+          <p class="cl-modal-sub mb-0">Changes apply at once, even if they're signed in.</p>
+        </div>
+        <button type="button" class="btn-close align-self-start" data-bs-dismiss="modal" aria-label="Close"></button>
+      </div>
+      <div class="modal-body">
+        <div class="alert alert-danger py-2 small d-flex align-items-center gap-2" role="alert" id="eAlert" {% if not ee %}hidden{% endif %}>
+          <i class="bi bi-exclamation-circle-fill" aria-hidden="true"></i><span>{% if ee.role %}{{ ee.role }}{% else %}Please correct the {{ 'field' if ee|length == 1 else ee|length ~ ' fields' }} marked below.{% endif %}</span>
+        </div>
+
+        <div class="cl-modal-section">Account</div>
+        <div class="row g-3">
+          {% for key, fid, label, icon, extra in [('name', 'eName', 'Full name', 'person', ''), ('username', 'eUser', 'Username', 'at', ''), ('email', 'eEmail', 'Email', 'envelope', 'optional'), ('department', 'eDept', 'Department', 'building', 'optional')] %}
+          <div class="col-sm-6">
+            <label class="form-label" for="{{ fid }}">{{ label }} {% if extra %}<span class="cl-optional">{{ extra }}</span>{% else %}<span class="text-danger" aria-hidden="true">*</span>{% endif %}</label>
+            <div class="cl-ifield">
+              <i class="bi bi-{{ icon }}" aria-hidden="true"></i>
+              <input class="form-control{{ ' font-monospace' if key == 'username' }}{{ ' is-invalid' if ee[key] }}" id="{{ fid }}" name="{{ key }}" value="{{ ef[key] or '' }}"
+                     {% if key == 'email' %}type="email"{% endif %} maxlength="{{ 32 if key == 'username' else 255 }}" {% if not extra %}required{% endif %}
+                     {% if key == 'username' %}autocapitalize="none" spellcheck="false" title="Lower-case letters, digits, dots, dashes and underscores"{% endif %}
+                     {% if ee[key] %}aria-describedby="{{ fid }}Err"{% endif %}>
+              {% if ee[key] %}<div class="invalid-feedback" id="{{ fid }}Err">{{ ee[key] }}</div>{% endif %}
+            </div>
+          </div>
+          {% endfor %}
+        </div>
+
+        <div class="cl-modal-section" id="eRoleLabel">Role</div>
+        <div class="row g-2" role="radiogroup" aria-labelledby="eRoleLabel">
+          {% for val, rid, title, icon, desc in [('user', 'eRoleUser', 'User', 'person-badge', 'Requests and downloads their own certificates'), ('admin', 'eRoleAdmin', 'Administrator', 'shield-check', 'Full control of certificates, users and backups')] %}
+          <div class="col-sm-6">
+            <input type="radio" class="btn-check" name="role" value="{{ val }}" id="{{ rid }}" {% if (ef.role == 'admin') == (val == 'admin') %}checked{% endif %} {% if e_self %}disabled{% endif %}>
+            <label class="cl-choice" for="{{ rid }}">
+              <span class="cl-choice-icon" aria-hidden="true"><i class="bi bi-{{ icon }}"></i></span>
+              <span><span class="cl-choice-title">{{ title }}</span><span class="cl-choice-desc">{{ desc }}</span></span>
+              <i class="bi bi-check-circle-fill cl-choice-check" aria-hidden="true"></i>
+            </label>
+          </div>
+          {% endfor %}
+        </div>
+        <input type="hidden" name="role" id="eRoleKeep" value="{{ ef.role or 'user' }}" {% if not e_self %}disabled{% endif %}>
+        <p class="small text-muted mt-2 mb-0" id="eSelfNote" {% if not e_self %}hidden{% endif %}><i class="bi bi-info-circle me-1" aria-hidden="true"></i>You can't change your own role. Ask another administrator.</p>
+      </div>
+      <div class="modal-footer">
+        <span class="cl-modal-note me-auto"><i class="bi bi-key" aria-hidden="true"></i>New password? Use Reset password in the Actions menu.</span>
+        <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+        <button type="submit" class="btn btn-primary"><i class="bi bi-check-lg me-1" aria-hidden="true"></i>Save changes</button>
+      </div>
+    </form>
+  </div>
+</div>
 {% endblock %}
 
 {% block scripts %}
@@ -315,9 +377,35 @@
   });
   if (addModal.dataset.open === 'true') bootstrap.Modal.getOrCreateInstance(addModal).show();
 
+  // Edit user dialog: filled from the row that was clicked; the server fills it itself when it reports errors.
+  const editModal = document.getElementById('editUserModal'), editForm = document.getElementById('editUserForm');
+  document.querySelectorAll('.cl-edit-user').forEach((link) => link.addEventListener('click', (ev) => {
+    ev.preventDefault();
+    const u = JSON.parse(link.dataset.user);
+    editForm.action = '/admin/users/' + u.id + '/edit';
+    document.getElementById('eTitleName').textContent = u.name;
+    for (const [id, key] of [['eName', 'name'], ['eUser', 'username'], ['eEmail', 'email'], ['eDept', 'department']]) {
+      document.getElementById(id).value = u[key];
+    }
+    editForm.querySelectorAll('.is-invalid').forEach((el) => { el.classList.remove('is-invalid'); el.removeAttribute('aria-describedby'); });
+    editForm.querySelectorAll('.invalid-feedback').forEach((el) => el.remove());
+    document.getElementById('eAlert').hidden = true;
+    document.getElementById(u.role === 'admin' ? 'eRoleAdmin' : 'eRoleUser').checked = true;
+    editForm.querySelectorAll('input[name="role"].btn-check').forEach((r) => { r.disabled = u.self; });
+    const keep = document.getElementById('eRoleKeep'); keep.value = u.role; keep.disabled = !u.self;
+    document.getElementById('eSelfNote').hidden = !u.self;
+    editModal.dataset.first = 'name';
+    bootstrap.Modal.getOrCreateInstance(editModal).show();
+  }));
+  editModal.addEventListener('shown.bs.modal', () => {
+    const el = document.getElementById({name: 'eName', username: 'eUser', email: 'eEmail'}[editModal.dataset.first] || 'eName');
+    el.focus(); el.select();
+  });
+  if (editModal.dataset.open === 'true') bootstrap.Modal.getOrCreateInstance(editModal).show();
+
   // Pages produced by a POST (add, reset, disable, delete): replacing the history entry makes reload/back
-  // a plain GET instead of resending the form. Keep search filters; drop ?add=1 so reload doesn't reopen the dialog.
-  const keep = new URLSearchParams(location.search); keep.delete('add');
+  // a plain GET instead of resending the form. Keep search filters; drop ?add=1 / ?edit=N so reload doesn't reopen a dialog.
+  const keep = new URLSearchParams(location.search); keep.delete('add'); keep.delete('edit');
   history.replaceState(null, '', '/admin/users' + (keep.toString() ? '?' + keep : ''));
 </script>
 {% endblock %}

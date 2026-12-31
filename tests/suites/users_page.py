@@ -93,6 +93,33 @@ with sync_playwright() as pw:
     check("old /admin/users/new link opens the dialog", p.url.endswith("/admin/users") and focused("fName"))
     p.keyboard.press("Escape"); p.wait_for_selector("#addUserModal", state="hidden")
 
+    # Edit dialog
+    row = p.locator("tr", has_text="alice@example.test"); row.locator("[data-bs-toggle=dropdown]").click(); row.locator("a.dropdown-item", has_text="Edit").click()
+    p.wait_for_selector("#editUserModal.show #eName")
+    check("Edit opens a dialog filled with the user's details", p.url.endswith("/admin/users") and p.input_value("#eName") == "Alice Able"
+          and p.input_value("#eUser") == "alice" and p.input_value("#eDept") == "Platform" and p.is_checked("#eRoleUser")
+          and "Alice Able" in p.inner_text("#editUserTitle") and focused("eName"))
+    p.screenshot(path=str(OUT / "user-edit.png"))
+    p.fill("#eUser", "bob"); p.click("button:has-text('Save changes')"); p.wait_for_selector("#editUserModal.show")
+    check("taken username: dialog reopens with the error", "is taken" in p.inner_text("#eUserErr") and p.input_value("#eName") == "Alice Able" and focused("eUser"))
+    p.fill("#eUser", "alice"); p.fill("#eDept", "Platform Security"); p.click("button:has-text('Save changes')")
+    p.wait_for_selector(".alert-success")
+    check("saved from the dialog", "Saved changes to Alice Able" in p.inner_text(".alert-success") and p.is_hidden("#editUserModal")
+          and db("select department from users where username='alice'") == "Platform Security")
+    p.click("a.cl-edit-user:has-text('Bob Baker')"); p.wait_for_selector("#editUserModal.show #eName")
+    check("clicking a name opens a clean dialog for that user", p.input_value("#eName") == "Bob Baker" and p.locator("#editUserModal .is-invalid").count() == 0
+          and p.is_hidden("#eAlert") and not p.is_disabled("#eRoleAdmin") and focused("eName"),
+          [p.input_value("#eName"), p.locator("#editUserModal .is-invalid").count(), p.is_hidden("#eAlert"), p.is_disabled("#eRoleAdmin")])
+    p.keyboard.press("Escape"); p.wait_for_selector("#editUserModal", state="hidden")
+    p.click("a.cl-edit-user:has-text('CA Administrator')"); p.wait_for_selector("#editUserModal.show #eName")
+    check("own account: role locked with a note", p.is_disabled("#eRoleUser") and p.is_disabled("#eRoleAdmin") and p.is_checked("#eRoleAdmin") and p.is_visible("#eSelfNote"))
+    p.click("button:has-text('Save changes')"); p.wait_for_selector(".alert-success")
+    check("own account saves and keeps admin role", db("select role from users where username='admin'") == "admin")
+    carol_id = db("select id from users where username='carol'")
+    p.goto(B + f"/admin/users/{carol_id}/edit"); p.wait_for_selector("#editUserModal.show #eName")
+    check("old edit link opens the dialog for that user", p.url.endswith("/admin/users") and p.input_value("#eName") == "Carol Chen" and focused("eName"))
+    p.keyboard.press("Escape"); p.wait_for_selector("#editUserModal", state="hidden")
+
     # Act on accounts
     import requests, urllib3; urllib3.disable_warnings()
     s = requests.Session(); s.verify = False
