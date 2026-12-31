@@ -17,6 +17,7 @@ import json
 import os
 import re
 import tarfile
+import zlib
 
 from cryptography import x509
 from cryptography.hazmat.primitives import hashes, padding, serialization
@@ -155,15 +156,25 @@ def read_backup(blob: bytes, passphrase: str) -> dict:
         raise BackupError("Wrong passphrase, or the file is damaged.") from None
     wanted = {"manifest.json", "database.json", *_CA_FILES}
     files = {}
-    with tar:
-        for member in tar.getmembers():
-            # Read only the expected regular files, by name: never extract paths.
-            if member.name in wanted and member.isfile() and member.size <= _MAX_MEMBER:
-                files[member.name] = tar.extractfile(member).read()
+    try:
+        with tar:
+            for member in tar.getmembers():
+                # Read only the expected regular files, by name: never extract paths.
+                if member.name in wanted and member.isfile() and member.size <= _MAX_MEMBER:
+                    files[member.name] = tar.extractfile(member).read()
+    except (tarfile.TarError, OSError, EOFError, zlib.error):
+        # A damaged file can still decrypt (CBC has no integrity check): the gzip
+        # stream then fails part-way, e.g. with a CRC error.
+        raise BackupError("Wrong passphrase, or the file is damaged.") from None
     missing = wanted - files.keys()
     if missing:
         raise BackupError("The backup is incomplete (missing " + ", ".join(sorted(missing)) + ").")
-    manifest = json.loads(files["manifest.json"])
+    try:
+        manifest = json.loads(files["manifest.json"])
+        if not isinstance(manifest, dict):
+            raise ValueError
+    except ValueError:
+        raise BackupError("The backup's manifest can't be read: the file is damaged.") from None
     if manifest.get("format") != FORMAT:
         raise BackupError(f"Unsupported backup format {manifest.get('format')!r}.")
     for name, digest in manifest.get("sha256", {}).items():
@@ -178,7 +189,11 @@ def read_backup(blob: bytes, passphrase: str) -> dict:
     pub = serialization.Encoding.PEM, serialization.PublicFormat.SubjectPublicKeyInfo
     if key.public_key().public_bytes(*pub) != cert.public_key().public_bytes(*pub):
         raise BackupError("The CA key in the backup doesn't match its certificate.")
-    return {"manifest": manifest, "files": files, "data": json.loads(files["database.json"])}
+    try:
+        data = json.loads(files["database.json"])
+    except ValueError:
+        raise BackupError("The backup's records can't be read: the file is damaged.") from None
+    return {"manifest": manifest, "files": files, "data": data}
 
 
 def _import_rows(model, rows: list[dict]) -> list[dict]:

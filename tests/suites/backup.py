@@ -1,4 +1,4 @@
-import os, re, subprocess, sys, pathlib, tarfile, io, json, hashlib, time, urllib3
+import os, re, subprocess, sys, pathlib, tarfile, io, json, hashlib, time, gzip, urllib3
 import requests
 urllib3.disable_warnings()
 B = "https://127.0.0.1:18443"
@@ -104,7 +104,8 @@ man = json.loads(tar.extractfile("manifest.json").read())
 check("manifest checksums match", all(hashlib.sha256(tar.extractfile(n).read()).hexdigest() == h for n, h in man["sha256"].items()) and man["counts"]["users"] == 2, man["counts"])
 p = subprocess.run(["openssl", "enc", "-d", "-aes-256-cbc", "-pbkdf2", "-iter", "600000", "-md", "sha256", "-in", str(W / "backup.tar.gz.enc"),
                     "-pass", "pass:wrong passphrase"], capture_output=True)
-check("wrong passphrase fails in openssl", p.returncode != 0)
+# CBC has no integrity check: about 1 time in 256 a wrong passphrase still "decrypts" (valid padding) to garbage.
+check("wrong passphrase fails in openssl", p.returncode != 0 or not p.stdout.startswith(b"\x1f\x8b"))
 check("restore refused on a CertLedger that has a CA",
       a.post(B + "/admin/setup/restore", files={"backup_file": ("b.enc", blob)}, data={"passphrase": PASS}, allow_redirects=False).headers.get("location") == "/admin/dashboard")
 
@@ -118,6 +119,33 @@ check("wrong passphrase: clear error, nothing restored", r.status_code == 400 an
 bad = bytearray(blob); bad[len(bad) // 2] ^= 0xFF
 r = a.post(B + "/admin/setup/restore", files={"backup_file": ("b.enc", bytes(bad))}, data={"passphrase": PASS})
 check("damaged file: refused", r.status_code == 400 and ("damaged" in r.text), re.search(r"bi-exclamation-triangle-fill me-2\"></i>([^<]+)", r.text).group(1) if r.status_code == 400 else r.status_code)
+# A damaged file can still decrypt (CBC has no integrity check); then the gzip stream fails part-way (CRC error).
+raw = subprocess.run(["openssl", "enc", "-d", "-aes-256-cbc", "-pbkdf2", "-iter", "600000", "-md", "sha256", "-in", str(W / "backup.tar.gz.enc"),
+                      "-pass", f"pass:{PASS}"], capture_output=True).stdout
+def _gzip_fails(data):
+    try:
+        with tarfile.open(fileobj=io.BytesIO(data), mode="r:gz") as t:
+            for m in t.getmembers():
+                if m.isfile():
+                    t.extractfile(m).read()
+    except gzip.BadGzipFile:
+        return True
+    except Exception:
+        return False
+    return False
+crc_bad = None
+for i in range(len(raw) // 3, len(raw) - 8):
+    x = bytearray(raw); x[i] ^= 1
+    if _gzip_fails(bytes(x)):
+        crc_bad = bytes(x)
+        break
+if crc_bad:
+    enc = subprocess.run(["openssl", "enc", "-aes-256-cbc", "-salt", "-pbkdf2", "-iter", "600000", "-md", "sha256", "-pass", f"pass:{PASS}"],
+                         input=crc_bad, capture_output=True).stdout
+    r = a.post(B + "/admin/setup/restore", files={"backup_file": ("b.enc", enc)}, data={"passphrase": PASS})
+    check("decrypts but gzip CRC fails: refused cleanly", r.status_code == 400 and "damaged" in r.text, r.status_code)
+else:
+    check("could build a CRC-damaged backup for the test", False)
 r = a.post(B + "/admin/setup/restore", files={"backup_file": ("b.enc", b"hello world, not a backup")}, data={"passphrase": PASS})
 check("random file: refused", r.status_code == 400 and "not a CertLedger backup" in r.text)
 r = a.post(B + "/admin/setup/restore", files={"backup_file": ("b.enc", blob)}, data={"passphrase": PASS}, allow_redirects=False)
