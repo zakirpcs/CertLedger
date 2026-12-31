@@ -8,14 +8,14 @@
 
 {% block content %}
 {% from "partials/pager.html" import pager %}
-<div class="d-flex align-items-baseline flex-wrap gap-2 mb-3">
+<div class="d-flex align-items-baseline flex-wrap column-gap-2 mb-2 cl-act-title">
   <h3 class="fw-bold mb-0"><i class="bi bi-journal-text text-primary me-2" aria-hidden="true"></i>All Certificates</h3>
   <span class="text-muted small" id="certCount">{{ total }} result{{ 's' if total != 1 else '' }}</span>
 </div>
 
 {% set badge_map = {'pending': 'warning', 'issued': 'success', 'revoked': 'danger', 'rejected': 'secondary'} %}
 <div class="card border-0 shadow-sm">
-  <form method="get" id="certFilterForm" class="d-flex gap-2 flex-wrap align-items-center p-2 p-md-3 border-bottom" autocomplete="off" role="search">
+  <form method="get" id="certFilterForm" class="d-flex gap-2 flex-wrap align-items-center p-2 border-bottom cl-cert-filters" autocomplete="off" role="search">
     <label class="visually-hidden" for="certStatus">Status</label>
     <select class="form-select form-select-sm cl-cert-status-filter" id="certStatus" name="status" autocomplete="off">
       <option value="">All statuses</option>
@@ -32,7 +32,7 @@
     <div class="d-flex gap-2">
       <button type="submit" class="btn btn-sm btn-outline-secondary" formaction="/admin/certificates.csv" title="Download the filtered list as a CSV file">
         <i class="bi bi-filetype-csv me-1" aria-hidden="true"></i>Export CSV</button>
-      <a href="/admin/certificates" class="btn btn-sm btn-outline-secondary">Clear</a>
+      <a href="/admin/certificates" class="btn btn-sm btn-outline-secondary" id="certClear"{% if not (search or filter_status) %} hidden{% endif %}>Clear</a>
     </div>
   </form>
 
@@ -59,7 +59,7 @@
           <tr>
             <td class="cl-cert-name"><a href="/admin/certificate/{{ r.id }}">{{ r.common_name or '—' }}</a></td>
             <td class="cl-cert-type">{% set ct = CERT_TYPES.get(r.cert_type or 'both') %}<span class="badge cl-type-badge cl-type-{{ r.cert_type or 'both' }}" title="{{ ct.desc }}">{{ ct.label }}</span></td>
-            <td class="cl-cert-who" title="{{ r.requester_email }}">{{ r.requester_name }}</td>
+            <td class="cl-cert-who" title="{{ r.requester_name }} · {{ r.requester_email }}">{{ r.requester_name }}</td>
             <td class="cl-cert-state"><span class="badge cl-dash-status bg-{{ badge_map.get(r.status, 'secondary') }}-subtle text-{{ badge_map.get(r.status, 'secondary') }}-emphasis">{{ r.status | capitalize }}</span></td>
             <td class="cl-cert-serial">{% if r.serial_number %}<code>{{ r.serial_number }}</code>{% else %}<span class="text-muted">—</span>{% endif %}</td>
             <td class="cl-cert-expires{{ ' text-warning-emphasis fw-semibold' if soon else '' }}"{% if soon %} title="Expires in {{ (r.expires_at - now_naive).days }} days"{% endif %}>{% if r.expires_at %}{{ r.expires_at.strftime('%Y-%m-%d') }}{% else %}<span class="cl-cert-dash text-muted">—</span>{% endif %}</td>
@@ -105,6 +105,6 @@
   window.addEventListener('pageshow', syncCertFilterToUrl); // fires on bfcache restore
   syncCertFilterToUrl(); // run now in case DOMContentLoaded already fired
 
-  liveSearch('certFilterForm', ['certCount', 'certResults'], { minChars: 3 });
+  liveSearch('certFilterForm', ['certCount', 'certResults', 'certClear'], { minChars: 3 });
 </script>
 {% endblock %}
