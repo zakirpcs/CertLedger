@@ -12,33 +12,11 @@
 <body class="ent-app cl-login">
 
 <main class="cl-login-shell">
-  <!-- Brand panel -->
-  <section class="cl-login-brand" aria-label="About CertLedger">
-    <div class="cl-login-brand-top">
+  <div class="cl-login-card">
+    <div class="cl-login-brandrow">
       <span class="cl-login-mark" aria-hidden="true"><i class="bi bi-shield-lock-fill"></i></span>
-      <span class="cl-login-wordmark">CertLedger</span>
+      <span><span class="cl-login-wordmark">CertLedger</span><span class="cl-login-tag">Internal Certificate Authority</span></span>
     </div>
-
-    <div class="cl-login-brand-body">
-      <p class="cl-login-eyebrow">Internal Certificate Authority</p>
-      <h1 class="cl-login-headline">Certificates for your servers, services and clients, issued and tracked in one place.</h1>
-      <ul class="cl-login-points">
-        <li><i class="bi bi-patch-check" aria-hidden="true"></i><span><strong>Server and mTLS client certificates</strong> signed by your own CA</span></li>
-        <li><i class="bi bi-journal-check" aria-hidden="true"></i><span><strong>A complete ledger</strong> of every request, issue and revocation</span></li>
-        <li><i class="bi bi-slash-circle" aria-hidden="true"></i><span><strong>Published revocation list</strong> so revoked certificates stop working</span></li>
-      </ul>
-    </div>
-
-    <p class="cl-login-brand-foot"><i class="bi bi-lock me-1" aria-hidden="true"></i>Restricted system · authorised users only</p>
-  </section>
-
-  <!-- Sign-in form -->
-  <section class="cl-login-panel">
-    <div class="cl-login-form-wrap">
-      <div class="cl-login-mobile-brand" aria-hidden="true">
-        <span class="cl-login-mark"><i class="bi bi-shield-lock-fill"></i></span>
-        <span class="cl-login-wordmark">CertLedger</span>
-      </div>
 
       {% if step == '2fa' %}
       <h2 class="cl-login-title">Two-factor sign-in</h2>
@@ -75,7 +53,7 @@
       </div>
       {% else %}
       <h2 class="cl-login-title">Sign in</h2>
-      <p class="cl-login-sub">Use your CertLedger username or email address.</p>
+      <p class="cl-login-sub">Use your username or email address.</p>
 
       {% if error %}
       <div class="cl-login-alert cl-login-alert-error" role="alert" id="loginError">
@@ -123,7 +101,7 @@
 
       {% if step != '2fa' %}
       <div class="cl-login-help">
-        <p class="mb-0">Accounts are created by your CA administrator. Forgot your password? Ask them to reset it.</p>
+        <p class="mb-0">No account, or forgot your password? Ask your CA administrator.</p>
       </div>
       {% endif %}
 
@@ -133,8 +111,8 @@
         <a href="/crl.pem"><i class="bi bi-file-earmark-x" aria-hidden="true"></i>Revocation list</a>
       </nav>
       {% endif %}
-    </div>
-  </section>
+  </div>
+  <p class="cl-login-foot"><i class="bi bi-lock me-1" aria-hidden="true"></i>Restricted system · authorised users only</p>
 </main>
 
 {% if step == '2fa' %}
