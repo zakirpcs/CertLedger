@@ -170,7 +170,6 @@ async def dashboard(
     return templates.TemplateResponse("admin/dashboard.html", {
         "request": request,
         "initial_password_admin": _admin_with_initial_password(db),
-        "needs_2fa": not me.has_2fa,
         "backup": ca_backup.backup_status(db),
         "counts": counts,
         "expiring_soon": expiring_soon,

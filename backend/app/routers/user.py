@@ -92,6 +92,9 @@ async def login(request: Request, login: str = Form(""), password: str = Form(""
     return _finish_sign_in(request, db, user, next, "Signed in")
 
 
+HINT_COOKIE = "cl_hint"
+
+
 def _finish_sign_in(request: Request, db: Session, user: User, next: str, summary: str) -> RedirectResponse:
     user.last_login_at = datetime.datetime.now(datetime.timezone.utc)
     db.commit()
@@ -104,6 +107,9 @@ def _finish_sign_in(request: Request, db: Session, user: User, next: str, summar
         target = home_for(user)
     response = RedirectResponse(target, status_code=302)
     _set_user_cookie(response, user)
+    if user.is_admin and not user.has_2fa and not user.must_change_password:
+        # A one-time nudge: the next page shows a toast suggesting two-factor sign-in (main.js reads and clears it).
+        response.set_cookie(HINT_COOKIE, "2fa", max_age=120, secure=True, samesite="lax", path="/")
     response.delete_cookie(LEGACY_ADMIN_COOKIE, httponly=True, secure=True, samesite="lax")
     response.delete_cookie(MFA_COOKIE, httponly=True, secure=True, samesite="lax", path="/login")
     return response

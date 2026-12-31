@@ -7,7 +7,7 @@
 {% endblock %}
 
 {% block content %}
-{% set attention = initial_password_admin or needs_2fa or not backup.last_backup_at or backup.changes_since %}
+{% set attention = initial_password_admin or not backup.last_backup_at or backup.changes_since %}
 {% if attention %}
 <div class="card border-0 shadow-sm mb-3 cl-attention">
   <div class="card-body p-0">
@@ -22,13 +22,6 @@
         {% else %}
         <a href="/admin/users?q={{ initial_password_admin.username }}" class="btn btn-outline-danger btn-sm">Reset it</a>
         {% endif %}
-      </li>
-      {% endif %}
-      {% if needs_2fa %}
-      <li class="cl-attention-item cl-attention-info">
-        <i class="bi bi-phone-vibrate" aria-hidden="true"></i>
-        <span><strong>Turn on two-factor sign-in</strong> for your account.</span>
-        <a href="/account/2fa" class="btn btn-primary btn-sm">Set it up</a>
       </li>
       {% endif %}
       {% if not backup.last_backup_at %}

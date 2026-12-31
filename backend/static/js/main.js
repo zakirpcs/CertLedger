@@ -137,7 +137,8 @@
 
   const stack = document.getElementById('clToastStack');
 
-  window.showCLToast = function (message, type, duration) {
+  // action (optional): { label, href, onClick } adds a link after the message.
+  window.showCLToast = function (message, type, duration, action) {
     type     = TYPES[type] ? type : 'info';
     duration = duration != null ? duration : 3500;
     const cfg = TYPES[type];
@@ -155,6 +156,12 @@
       `<div class="cl-toast-progress"></div>`;
 
     toast.querySelector('.cl-toast-msg').textContent = message;
+    if (action) {
+      const a = document.createElement('a');
+      a.href = action.href || '#'; a.className = 'cl-toast-action'; a.textContent = action.label;
+      if (action.onClick) a.addEventListener('click', (e) => { if (action.onClick(e) !== false) dismiss(); });
+      toast.querySelector('.cl-toast-msg').append(' ', a);
+    }
     stack.appendChild(toast);
 
     const progress = toast.querySelector('.cl-toast-progress');
@@ -174,6 +181,21 @@
     toast.addEventListener('mouseenter', () => clearTimeout(timer));
     toast.addEventListener('mouseleave', () => setTimeout(dismiss, 800));
   };
+
+  // One-time hints set by the server at sign-in (cookie cl_hint), shown once as a toast.
+  const hint = (document.cookie.match(/(?:^|; )cl_hint=([^;]*)/) || [])[1];
+  if (hint) {
+    document.cookie = 'cl_hint=; Max-Age=0; path=/; secure; samesite=lax';
+    if (hint === '2fa') {
+      window.showCLToast("Two-factor sign-in is off for your account. Turn it on so a stolen password alone can't sign in.", 'info', 10000, {
+        label: 'Set it up', href: '/account/2fa',
+        onClick: (e) => {
+          const dlg = document.getElementById('twofaModal');
+          if (dlg && window.bootstrap) { e.preventDefault(); bootstrap.Modal.getOrCreateInstance(dlg).show(); }
+        },
+      });
+    }
+  }
 })();
 
 // ── Live search (fetch, no full reload) ──────────────────────

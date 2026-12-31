@@ -89,7 +89,9 @@ check("old session cookie still works after upgrade", a.get(B + "/admin/dashboar
 # ═══ 2. Activity log: everything is recorded ═══
 dash = a.get(B + "/admin/dashboard").text
 check("dashboard warns: admin still uses the .env password", "still uses the initial password" in dash)
-check("dashboard suggests two-factor to this admin", "Turn on two-factor sign-in" in dash)
+check("dashboard has no permanent two-factor reminder", "Turn on two-factor sign-in" not in dash)
+_s, _r = session("admin", ADMIN_PW)
+check("sign-in leaves a one-time two-factor hint (toast) for this admin", _r.cookies.get("cl_hint") == "2fa")
 
 session("admin", "wrong-password-1", expect=401)
 session("nobody-here", "my-secret-password-typed-in-wrong-box", expect=401)
@@ -172,7 +174,7 @@ check("turning on shows 8 recovery codes once", r.status_code == 200 and len(cod
 check("recovery codes stored only as hashes", all(c not in db("select recovery_codes from users where username='admin'") for c in codes))
 check("this session continues", a.get(B + "/admin/dashboard", allow_redirects=False).status_code == 200)
 check("other sessions are signed out", other.get(B + "/admin/dashboard", allow_redirects=False).status_code == 302)
-check("dashboard no longer suggests two-factor", "Turn on two-factor sign-in" not in a.get(B + "/admin/dashboard").text)
+check("dashboard still has no two-factor reminder", "Turn on two-factor sign-in" not in a.get(B + "/admin/dashboard").text)
 check("users list shows the 2FA badge", "cl-2fa-badge" in a.get(B + "/admin/users?q=admin").text)
 
 # Sign-in now needs the code
