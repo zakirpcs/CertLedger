@@ -2215,3 +2215,15 @@ body { background: #f8fafc; color: #1e293b; }
 .cl-minw0 { min-width: 0; }
 .cl-my-title h3 { font-size: 1.35rem; }
 @media (max-width: 991.98px) { .ent-app .table.cl-my-table > tbody > tr { grid-template-columns: auto minmax(0, 1fr) auto; } }
+
+/* ── Certificate details, tighter ── */
+@media (min-width: 1200px) { .cl-facts-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+.cl-facts-4 { row-gap: .6rem; }
+.cl-detail-sans code { overflow-wrap: anywhere; }
+.cl-san-kind { font-family: var(--bs-body-font-family); font-size: .65rem; font-weight: 700; color: var(--bs-secondary-color); margin-right: .3rem; letter-spacing: .03em; }
+/* History: time and text on one line where there is room */
+.cl-history li { padding-bottom: 8px; }
+@media (min-width: 768px) {
+  .cl-history li { display: grid; grid-template-columns: 8.5rem minmax(0, 1fr); column-gap: .75rem; align-items: baseline; }
+  .cl-history-when { display: inline; }
+}

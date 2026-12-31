@@ -18,7 +18,7 @@
 <div class="alert alert-danger border-0 shadow-sm py-2 mb-3" role="alert"><i class="bi bi-exclamation-triangle-fill me-2"></i>{{ error }}</div>
 {% endif %}
 
-<div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-3">
+<div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-2">
   <div class="d-flex align-items-center flex-wrap gap-2 min-w-0">
     <h3 class="fw-bold mb-0 cl-detail-cn">{{ cert_req.common_name or 'Unknown' }}</h3>
     <span class="badge cl-dash-status bg-{{ b }}-subtle text-{{ b }}-emphasis">{{ cert_req.status | capitalize }}</span>
@@ -43,7 +43,7 @@
   <div class="cl-detail-main">
     <div class="card border-0 shadow-sm">
       <div class="card-body py-3">
-        <dl class="cl-facts mb-0">
+        <dl class="cl-facts cl-facts-4 mb-0">
           <div class="cl-fact-wide">
             <dt>Requested by</dt>
             <dd>
@@ -59,7 +59,8 @@
           {% if sans %}
           <div class="cl-fact-wide">
             <dt>Names (SANs)</dt>
-            <dd class="cl-detail-sans">{% for san in sans %}<code>{{ san }}</code>{% endfor %}</dd>
+            {#- Stored as "DNS:host", "IP:10.0.0.1"…: host names are shown bare, other kinds keep a short label. -#}
+            <dd class="cl-detail-sans">{% for san in sans %}{% set kind, _, val = san.partition(':') %}<code{% if kind != 'DNS' %} title="{{ kind }}"{% endif %}>{% if kind != 'DNS' %}<span class="cl-san-kind">{{ kind }}</span>{% endif %}{{ val or san }}</code>{% endfor %}</dd>
           </div>
           {% endif %}
           {% if extra_subject %}
@@ -118,12 +119,12 @@
   {% if history %}
   <div class="cl-detail-hist">
     <div class="card border-0 shadow-sm">
-      <div class="card-header bg-transparent fw-semibold py-2"><i class="bi bi-clock-history me-2" aria-hidden="true"></i>History</div>
-      <div class="card-body py-3">
+      <div class="card-header bg-transparent fw-semibold py-2"><i class="bi bi-clock-history me-2" aria-hidden="true"></i>History <span class="text-muted fw-normal small">· times in UTC</span></div>
+      <div class="card-body py-2">
         <ol class="cl-history">
           {% for e in history %}
           <li>
-            <span class="cl-history-when"><time datetime="{{ e.at.isoformat() }}Z">{{ e.at.strftime('%Y-%m-%d %H:%M') }}</time> UTC</span>
+            <span class="cl-history-when"><time datetime="{{ e.at.isoformat() }}Z" title="{{ e.at.strftime('%Y-%m-%d %H:%M') }} UTC">{{ e.at.strftime('%Y-%m-%d %H:%M') }}</time></span>
             <span><strong>{{ e.actor or 'someone' }}</strong>: {{ e.summary }}</span>
           </li>
           {% endfor %}
@@ -144,7 +145,7 @@
             <option value="{{ key }}" title="{{ t.desc }}" {% if key == (cert_req.cert_type or 'both') %}selected{% endif %}>{{ t.label }}{{ ' (requested)' if key == (cert_req.cert_type or 'both') }}</option>
             {% endfor %}
           </select>
-          <div class="form-text mt-1 mb-2">Server types need a DNS name or IP address in the names.</div>
+          <div class="form-text mt-1 mb-2">Server types need a host name or IP address among the names.</div>
           <label class="visually-hidden" for="signNotes">Admin notes</label>
           <input type="text" class="form-control form-control-sm mb-2" name="admin_notes" id="signNotes" placeholder="Admin notes (optional)">
           <button type="button" class="btn btn-success w-100 fw-semibold"
@@ -166,17 +167,21 @@
     <div class="card border-0 shadow-sm cl-detail-action cl-detail-action-danger">
       <div class="card-body">
         <form method="post" action="/admin/certificate/{{ cert_req.id }}/revoke">
-          <div class="fw-semibold mb-2">Revoke certificate</div>
-          <label class="visually-hidden" for="revokeReason">Reason</label>
-          <select class="form-select form-select-sm mb-2" name="revocation_reason" id="revokeReason">
-            {% for reason in revocation_reasons %}<option>{{ reason }}</option>{% endfor %}
-          </select>
+          <div class="d-flex align-items-baseline justify-content-between flex-wrap column-gap-2 mb-2">
+            <span class="fw-semibold text-nowrap">Revoke certificate</span>
+            <span class="form-text m-0">Goes on the CRL straight away</span>
+          </div>
           <label class="visually-hidden" for="revokeNotes">Notes</label>
           <input type="text" class="form-control form-control-sm mb-2" name="admin_notes" id="revokeNotes" placeholder="Notes (optional)">
-          <button type="button" class="btn btn-danger btn-sm w-100"
-                  data-confirm-msg="Revoke certificate for {{ cert_req.common_name }}? This cannot be undone." data-confirm-type="danger">
-            <i class="bi bi-x-circle me-1" aria-hidden="true"></i>Revoke</button>
-          <div class="form-text mt-2 mb-0">Adds it to the CRL straight away.</div>
+          <div class="d-flex gap-2">
+            <label class="visually-hidden" for="revokeReason">Reason</label>
+            <select class="form-select form-select-sm" name="revocation_reason" id="revokeReason" title="Reason">
+              {% for reason in revocation_reasons %}<option>{{ reason }}</option>{% endfor %}
+            </select>
+            <button type="button" class="btn btn-danger btn-sm text-nowrap px-3"
+                    data-confirm-msg="Revoke certificate for {{ cert_req.common_name }}? This cannot be undone." data-confirm-type="danger">
+              <i class="bi bi-x-circle me-1" aria-hidden="true"></i>Revoke</button>
+          </div>
         </form>
       </div>
     </div>
