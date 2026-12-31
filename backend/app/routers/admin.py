@@ -681,9 +681,12 @@ def _users_page(request: Request, db: Session, q: str = "", status: str = "", **
              and (not needle or any(needle in (v or "").lower() for v in (u.name, u.username, u.email, u.department)))]
     ctx = {"request": request, "users": users, "total": len(everyone), "tally": tally, "cert_counts": counts,
            "q": q, "status": status if status in USER_FILTERS else "", "state_of": _user_state,
-           "me": request.state.user, "error": None, "notice": None, "temp_password": None, "temp_for": None}
+           "me": request.state.user, "error": None, "notice": None, "temp_password": None, "temp_for": None,
+           "created": None, "add_form": {"password_mode": "generate", "role": "user"}, "add_errors": {},
+           "open_add": request.query_params.get("add") == "1"}
     ctx.update(extra)
-    return templates.TemplateResponse("admin/users.html", ctx, status_code=400 if extra.get("error") else 200)
+    failed = extra.get("error") or extra.get("add_errors")
+    return templates.TemplateResponse("admin/users.html", ctx, status_code=400 if failed else 200)
 
 
 @router.get("/users", response_class=HTMLResponse)
@@ -728,9 +731,10 @@ def _other_active_admins(db: Session, user: User) -> int:
     return db.query(func.count(User.id)).filter(User.role == "admin", User.is_active.is_(True), User.id != user.id).scalar()
 
 
-@router.get("/users/new", response_class=HTMLResponse)
-async def new_user_page(request: Request, _=Depends(require_admin)):
-    return _user_form(request)
+@router.get("/users/new")
+async def new_user_page(_=Depends(require_admin)):
+    # Adding a user happens in a dialog on the users page; keep old links working.
+    return RedirectResponse("/admin/users?add=1", status_code=303)
 
 
 @router.post("/users", response_class=HTMLResponse)
@@ -756,7 +760,7 @@ async def create_user(
         elif password != confirm_password:
             errors["confirm_password"] = "The passwords don't match."
     if errors:
-        return _user_form(request, form, errors, status_code=400)
+        return _users_page(request, db, add_form=form, add_errors=errors)
 
     temp = password if mode == "set" else generate_password()
     user = User(name=form["name"], username=form["username"], email=form["email"] or None,
@@ -766,9 +770,7 @@ async def create_user(
     db.commit()
     audit.record(db, "user.created", f"Created {ROLES[user.role].lower()} account {user.username} ({user.name})",
                  request=request, target=user.username, target_url=f"/admin/users/{user.id}/edit")
-    return templates.TemplateResponse("admin/user_created.html", {
-        "request": request, "user": user, "roles": ROLES, "temp_password": temp if mode == "generate" else None,
-    })
+    return _users_page(request, db, created=user, temp_password=temp if mode == "generate" else None, temp_for=user)
 
 
 def _get_user_or_404(db: Session, user_id: int) -> User:

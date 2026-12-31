@@ -48,7 +48,7 @@ if "--no-seed" not in sys.argv:
 
 tracking = db("select tracking_id from certificate_requests where status='pending' limit 1")
 ADMIN_PAGES = ["/admin/dashboard", "/admin/pending", "/admin/certificates", "/admin/certificate/1", "/admin/certificate/3", "/admin/issue",
-               "/admin/users", "/admin/users/new", "/admin/users/2/edit", "/admin/ca-info", "/admin/backup", "/admin/activity", "/account/password", "/account/2fa", "/mtls", "/trust", "/guide"]
+               "/admin/users", "/admin/users?add=1", "/admin/users/2/edit", "/admin/ca-info", "/admin/backup", "/admin/activity", "/account/password", "/account/2fa", "/mtls", "/trust", "/guide"]
 USER_PAGES = ["/", "/generate", "/submit", "/status", "/account/password", "/account/2fa", "/trust", "/mtls", "/guide"]
 WIDTHS = {"phone": (375, 812), "tablet": (768, 1024), "desktop": (1280, 900)}
 

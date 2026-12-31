@@ -1955,3 +1955,10 @@ body { background: #f8fafc; color: #1e293b; }
 
 /* CA information */
 .cl-ca-serial, .cl-ca-fp { font-size: .8rem; color: var(--bs-body-color); overflow-wrap: anywhere; word-break: break-all; }
+
+/* ── Add user dialog: segmented choices use the app accent ── */
+.ent-app .btn-check:checked + .btn-outline-primary,
+.ent-app .btn-check:active + .btn-outline-primary {
+  background: var(--ent-accent); border-color: var(--ent-accent); color: #fff;
+}
+.ent-app .btn-check:focus-visible + .btn-outline-primary { box-shadow: 0 0 0 .2rem rgba(29, 78, 216, .25); }

@@ -32,39 +32,66 @@ with sync_playwright() as pw:
     p.goto(B + "/admin/users")
     check("list starts with just the admin", p.locator("tbody tr").count() == 1 and "(you)" in p.content())
 
-    # Form: validation
-    p.click("text=Add user"); p.wait_for_url("**/admin/users/new")
-    check("form page", p.locator("#userForm").count() == 1 and p.is_hidden("#setPasswordFields"))
+    # Add-user dialog: validation
+    def open_add():
+        p.click("button:has-text('Add user')"); p.wait_for_selector("#addUserModal.show #fName")
+    def focused(el_id):  # focus moves once the fade-in finishes (the page's CSP rules out wait_for_function)
+        for _ in range(30):
+            if p.evaluate("document.activeElement && document.activeElement.id") == el_id:
+                return True
+            p.wait_for_timeout(100)
+        return False
+    open_add()
+    check("dialog opens on the users page with the cursor in Full name", p.url.endswith("/admin/users") and p.is_hidden("#setPasswordFields")
+          and focused("fName"))
     p.screenshot(path=str(OUT / "user-form.png"))
-    p.click("button:has-text('Create user')")
-    check("empty submit: name and username flagged", p.locator(".is-invalid").count() == 2 and "Enter the person" in p.content(), p.locator(".invalid-feedback").all_inner_texts())
+    p.click("text=Cancel"); p.wait_for_selector("#addUserModal", state="hidden")
+    check("Cancel closes the dialog", p.is_hidden("#addUserModal"))
+    open_add()
+    p.fill("#fName", "Dana Diaz")
+    check("username suggested from the name", p.input_value("#fUser") == "dana.diaz")
+    p.fill("#fName", ""); p.fill("#fUser", "")
+    p.click("button:has-text('Create user')"); p.wait_for_selector("#addUserModal.show")
+    check("empty submit: dialog reopens with name and username flagged", p.locator("#addUserModal .is-invalid").count() == 2 and "Enter the person" in p.content(), p.locator(".invalid-feedback").all_inner_texts())
     p.fill("#fName", "Dana Diaz"); p.fill("#fUser", "dana"); p.fill("#fEmail", "not-an-email"); p.fill("#fDept", "Network")
-    p.check('input[name="password_mode"][value="set"]')
+    p.click("label[for=fPwSet]")
     check("'set one myself' reveals password fields", p.is_visible("#fPass"))
-    p.fill("#fPass", "short"); p.click("button:has-text('Create user')")
+    p.fill("#fPass", "short"); p.click("button:has-text('Create user')"); p.wait_for_selector("#addUserModal.show")
     check("bad email + short password flagged, values kept",
           p.locator("#fEmail.is-invalid").count() == 1 and p.locator("#fPass.is-invalid").count() == 1
           and p.input_value("#fName") == "Dana Diaz" and p.input_value("#fDept") == "Network" and p.is_visible("#fPass"))
+    check("focus on the first bad field", focused("fEmail"))
     p.screenshot(path=str(OUT / "user-form-errors.png"))
     p.fill("#fEmail", "dana@example.test"); p.fill("#fPass", "dana-temp-pass-1"); p.fill("#fPass2", "different-pass-1")
-    p.click("button:has-text('Create user')")
+    p.click("button:has-text('Create user')"); p.wait_for_selector("#addUserModal.show")
     check("mismatched passwords flagged", p.locator("#fPass2.is-invalid").count() == 1)
-    p.check('input[name="password_mode"][value="set"]')
     p.fill("#fPass", "dana-temp-pass-1"); p.fill("#fPass2", "dana-temp-pass-1"); p.click("button:has-text('Create user')")
-    check("created with own password: no password shown", "Account created" in p.content() and p.locator("#tempPassword").count() == 0)
+    p.wait_for_selector("#createdCard")
+    check("created with own password: no password shown", "Account created for Dana Diaz" in p.content() and p.locator("#tempPassword").count() == 0
+          and p.is_hidden("#addUserModal"))
     check("URL replaced so reload can't resubmit", p.url.endswith("/admin/users"))
     p.reload()
-    check("reload shows the list, account created once", "everyone who can sign in" in p.content().lower() and db("select count(*) from users where email='dana@example.test'") == "1")
+    check("reload shows the list, account created once", "everyone who can sign in" in p.content().lower() and db("select count(*) from users where email='dana@example.test'") == "1"
+          and p.locator("#createdCard").count() == 0 and p.is_hidden("#addUserModal"))
 
     # Generated password
     for name, email, dept in (("Alice Able", "alice@example.test", "Platform"), ("Bob Baker", "bob@example.test", "Payments"), ("Carol Chen", "carol@example.test", "Platform")):
-        p.goto(B + "/admin/users/new"); p.fill("#fName", name); p.fill("#fUser", name.split()[0].lower()); p.fill("#fEmail", email); p.fill("#fDept", dept); p.click("button:has-text('Create user')")
+        open_add()
+        p.fill("#fName", name); p.fill("#fUser", name.split()[0].lower()); p.fill("#fEmail", email); p.fill("#fDept", dept); p.click("button:has-text('Create user')")
+        p.wait_for_selector("#createdCard")
     tmp = p.inner_text("#tempPassword")
     check("generated password shown once", re.fullmatch(r"(\w{4}-){3}\w{4}", tmp) is not None, tmp)
+    check("new user is in the list", p.locator("a:has-text('Carol Chen')").count() >= 1)
     p.screenshot(path=str(OUT / "user-created.png"))
-    p.click("text=Add another"); p.fill("#fName", "Dup"); p.fill("#fUser", "dup"); p.fill("#fEmail", "ALICE@example.test"); p.click("button:has-text('Create user')")
+    open_add()
+    check("dialog is empty again after creating", p.input_value("#fName") == "" and p.input_value("#fEmail") == "")
+    p.fill("#fName", "Dup"); p.fill("#fUser", "dup"); p.fill("#fEmail", "ALICE@example.test"); p.click("button:has-text('Create user')")
+    p.wait_for_selector("#addUserModal.show")
     check("duplicate email flagged on the field", "already exists" in p.inner_text("#fEmailErr"))
-    p.click("text=Cancel"); p.wait_for_url("**/admin/users")
+    p.click("text=Cancel"); p.wait_for_selector("#addUserModal", state="hidden")
+    p.goto(B + "/admin/users/new"); p.wait_for_selector("#addUserModal.show #fName")
+    check("old /admin/users/new link opens the dialog", p.url.endswith("/admin/users") and focused("fName"))
+    p.keyboard.press("Escape"); p.wait_for_selector("#addUserModal", state="hidden")
 
     # Act on accounts
     import requests, urllib3; urllib3.disable_warnings()
