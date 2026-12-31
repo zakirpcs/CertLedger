@@ -26,8 +26,12 @@
     document.getElementById('cnHint').textContent = t.cnHint;
     document.getElementById('sanHint').innerHTML = t.sanHint;
     document.getElementById('submitCertType').value = certType();
+    document.getElementById('certTypeDesc').textContent = document.querySelector('input[name="certType"]:checked').dataset.desc || '';
   }
   document.querySelectorAll('input[name="certType"]').forEach((el) => el.addEventListener('change', syncType));
+  document.querySelectorAll('input[name="keySize"]').forEach((el) => el.addEventListener('change', () => {
+    document.getElementById('keySizeDesc').textContent = el.dataset.desc;
+  }));
   syncType();
 
   // ── SAN tag input ──────────────────────────────────────────────

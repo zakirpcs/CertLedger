@@ -7,77 +7,76 @@
 
 {% block content %}
 <div class="row justify-content-center">
-  <div class="col-lg-6">
-    <div class="mb-4">
-      <h3 class="fw-bold mb-1"><i class="bi bi-award-fill text-primary me-2"></i>Initialize Certificate Authority</h3>
-      <p class="text-muted">Set up your root CA. This only needs to be done once. The CA private key will be stored securely in the configured data directory.</p>
+  <div class="col-lg-8 col-xl-7">
+    <div class="mb-3">
+      <h3 class="fw-bold mb-1"><i class="bi bi-award-fill text-primary me-2" aria-hidden="true"></i>Set up the Certificate Authority</h3>
+      <p class="text-muted mb-0">Create the root CA once. Every certificate CertLedger issues is signed by it.</p>
     </div>
 
     {% if error %}
-    <div class="alert alert-danger border-0 shadow-sm">
+    <div class="alert alert-danger border-0 shadow-sm py-2">
       <i class="bi bi-exclamation-triangle-fill me-2"></i><strong>Setup failed:</strong> {{ error }}
     </div>
     {% endif %}
 
     <div class="card shadow-sm border-0">
-      <div class="card-body p-4">
+      <div class="card-body p-3 p-md-4">
         <form method="post">
-          <div class="mb-3">
-            <label class="form-label fw-semibold">CA Common Name <span class="text-danger">*</span></label>
-            <input type="text" class="form-control" name="ca_cn" required
-                   value="Internal Root CA" placeholder="e.g. Acme Corp Internal Root CA">
-            <div class="form-text">This will appear as the issuer name on all certificates.</div>
+          <div class="row g-3">
+            <div class="col-12">
+              <label class="form-label fw-semibold" for="sCn">CA name <span class="text-danger">*</span></label>
+              <input type="text" class="form-control" id="sCn" name="ca_cn" required value="Internal Root CA"
+                     placeholder="e.g. Acme Corp Internal Root CA" aria-describedby="sCnHelp">
+              <div class="form-text" id="sCnHelp">Shown as the issuer on every certificate. It can't be changed later.</div>
+            </div>
+            <div class="col-sm-5">
+              <label class="form-label fw-semibold" for="sOrg">Organization <span class="text-danger">*</span></label>
+              <input type="text" class="form-control" id="sOrg" name="ca_org" required value="Internal" placeholder="e.g. Acme Corporation">
+            </div>
+            <div class="col-4 col-sm-2">
+              <label class="form-label fw-semibold" for="sCountry">Country <span class="text-danger">*</span></label>
+              <input type="text" class="form-control text-uppercase" id="sCountry" name="ca_country" required value="US" maxlength="2"
+                     minlength="2" placeholder="US" title="2-letter ISO country code" autocapitalize="characters">
+            </div>
+            <div class="col-8 col-sm-5">
+              <label class="form-label fw-semibold" for="sValidity">Valid for</label>
+              <select class="form-select" id="sValidity" name="validity_days">
+                <option value="1825">5 years</option>
+                <option value="3650" selected>10 years</option>
+                <option value="7300">20 years</option>
+              </select>
+            </div>
           </div>
-          <div class="mb-3">
-            <label class="form-label fw-semibold">Organization <span class="text-danger">*</span></label>
-            <input type="text" class="form-control" name="ca_org" required
-                   value="Internal" placeholder="e.g. Acme Corporation">
+          <div class="d-flex align-items-center flex-wrap gap-3 mt-4">
+            <button type="submit" class="btn btn-primary px-4"><i class="bi bi-shield-plus me-2" aria-hidden="true"></i>Initialize CA</button>
+            <span class="small text-muted"><i class="bi bi-cpu me-1" aria-hidden="true"></i>Makes a 4096-bit RSA key; this takes a few seconds.</span>
           </div>
-          <div class="mb-3">
-            <label class="form-label fw-semibold">Country Code <span class="text-danger">*</span></label>
-            <input type="text" class="form-control" name="ca_country" required
-                   value="US" maxlength="2" placeholder="US" style="max-width:80px">
-            <div class="form-text">2-letter ISO country code.</div>
-          </div>
-          <div class="mb-4">
-            <label class="form-label fw-semibold">CA Validity Period</label>
-            <select class="form-select" name="validity_days" style="max-width:220px">
-              <option value="1825">5 years</option>
-              <option value="3650" selected>10 years (recommended)</option>
-              <option value="7300">20 years</option>
-            </select>
-          </div>
-
-          <div class="alert alert-info border-0 bg-info-subtle small">
-            <i class="bi bi-info-circle-fill me-2"></i>
-            A 4096-bit RSA key pair will be generated. This may take a few seconds.
-          </div>
-
-          <button type="submit" class="btn btn-primary px-4">
-            <i class="bi bi-shield-plus me-2"></i>Initialize CA
-          </button>
         </form>
       </div>
     </div>
 
-    <div class="card shadow-sm border-0 mt-4" id="restore">
-      <div class="card-body p-4">
-        <h5 class="fw-bold mb-1"><i class="bi bi-arrow-counterclockwise text-primary me-2"></i>Or restore from a backup</h5>
-        <p class="text-muted small mb-3">Moving CertLedger, or recovering from a lost server? Restore a CA backup instead: the same CA
-          (so every issued certificate and installed <code>ca.crt</code> keeps working), its certificate records, revocations and user accounts.</p>
+    <div class="card shadow-sm border-0 mt-3" id="restore">
+      <div class="card-body p-3 p-md-4">
+        <h6 class="fw-bold mb-1"><i class="bi bi-arrow-counterclockwise text-primary me-2" aria-hidden="true"></i>Or restore from a backup</h6>
+        <p class="text-muted small mb-3">Moving or recovering CertLedger? Restoring brings back the same CA, so issued certificates and installed
+          <code>ca.crt</code> files keep working, along with certificate records, revocations and user accounts.</p>
         {% if restore_error %}
-        <div class="alert alert-danger border-0 small" role="alert"><i class="bi bi-exclamation-triangle-fill me-2"></i>{{ restore_error }}</div>
+        <div class="alert alert-danger border-0 small py-2" role="alert"><i class="bi bi-exclamation-triangle-fill me-2"></i>{{ restore_error }}</div>
         {% endif %}
         <form method="post" action="/admin/setup/restore" enctype="multipart/form-data" autocomplete="off">
-          <div class="mb-3">
-            <label class="form-label fw-semibold" for="rFile">Backup file (<code>.tar.gz.enc</code>)</label>
-            <input class="form-control" type="file" id="rFile" name="backup_file" required accept=".enc">
+          <div class="row g-3 align-items-end">
+            <div class="col-md-5">
+              <label class="form-label fw-semibold" for="rFile">Backup file <span class="text-muted fw-normal">(.tar.gz.enc)</span></label>
+              <input class="form-control" type="file" id="rFile" name="backup_file" required accept=".enc">
+            </div>
+            <div class="col-md-4">
+              <label class="form-label fw-semibold" for="rPass">Passphrase</label>
+              <input class="form-control" type="password" id="rPass" name="passphrase" required autocomplete="off">
+            </div>
+            <div class="col-md-3">
+              <button type="submit" class="btn btn-outline-primary w-100"><i class="bi bi-upload me-2" aria-hidden="true"></i>Restore CA</button>
+            </div>
           </div>
-          <div class="mb-3">
-            <label class="form-label fw-semibold" for="rPass">Backup passphrase</label>
-            <input class="form-control" type="password" id="rPass" name="passphrase" required autocomplete="off">
-          </div>
-          <button type="submit" class="btn btn-outline-primary px-4"><i class="bi bi-upload me-2"></i>Restore CA</button>
         </form>
       </div>
     </div>

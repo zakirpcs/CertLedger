@@ -2018,3 +2018,20 @@ body { background: #f8fafc; color: #1e293b; }
 @media (prefers-reduced-motion: reduce) {
   .cl-choice, .cl-choice-icon, .cl-choice-check, .cl-ifield > i { transition: none; }
 }
+
+/* ── Segmented choices (btn-check + btn-outline-primary, e.g. certificate type on Issue) use the app accent ── */
+.ent-app .btn-check:checked + .btn-outline-primary,
+.ent-app .btn-check:active + .btn-outline-primary {
+  background: var(--ent-accent); border-color: var(--ent-accent); color: #fff;
+}
+.ent-app .btn-check:focus-visible + .btn-outline-primary { box-shadow: 0 0 0 .2rem rgba(29, 78, 216, .25); }
+
+/* Generate page: segmented type / key pickers (match the admin Issue page) */
+.gen-seg .btn { font-weight: 600; font-size: .8125rem; padding: .45rem .4rem; white-space: nowrap; }
+.gen-seg + .gen-hint { min-height: 1.2em; }
+
+/* Submit request: compact drop zone */
+.cl-upload-area.cl-upload-compact {
+  display: flex; align-items: center; justify-content: center; gap: 12px;
+  padding: 18px 16px; text-align: left; border-width: 1.5px;
+}

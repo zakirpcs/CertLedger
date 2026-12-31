@@ -38,17 +38,13 @@
 
         <div class="gen-field">
           <span class="gen-label" id="certTypeLabel">Certificate Type</span>
-          <div class="gen-key-options gen-type-options" role="radiogroup" aria-labelledby="certTypeLabel">
+          <div class="btn-group w-100 gen-seg" role="radiogroup" aria-labelledby="certTypeLabel">
             {% for key, t in CERT_TYPES.items() %}
-            <label class="gen-key-opt">
-              <input type="radio" name="certType" value="{{ key }}" {% if key == 'server' %}checked{% endif %}>
-              <span class="gen-key-opt-body">
-                <span class="gen-key-opt-name">{{ t.label }}</span>
-                <span class="gen-key-opt-desc">{{ t.desc }}</span>
-              </span>
-            </label>
+            <input class="btn-check" type="radio" name="certType" id="gType_{{ key }}" value="{{ key }}" data-desc="{{ t.desc }}" {% if key == 'server' %}checked{% endif %}>
+            <label class="btn btn-outline-primary" for="gType_{{ key }}">{{ t.label }}</label>
             {% endfor %}
           </div>
+          <div class="gen-hint" id="certTypeDesc" aria-live="polite">{{ CERT_TYPES['server'].desc }}</div>
         </div>
 
         <div class="gen-field">
@@ -120,22 +116,15 @@
 
       <!-- Key options -->
       <div class="gen-card">
-        <div class="gen-card-label">Key Options</div>
-        <div class="gen-key-options">
-          <label class="gen-key-opt">
-            <input type="radio" name="keySize" value="2048" checked>
-            <span class="gen-key-opt-body">
-              <span class="gen-key-opt-name">RSA 2048</span>
-              <span class="gen-key-opt-desc">Standard — fast generation, widely supported</span>
-            </span>
-          </label>
-          <label class="gen-key-opt">
-            <input type="radio" name="keySize" value="4096">
-            <span class="gen-key-opt-body">
-              <span class="gen-key-opt-name">RSA 4096</span>
-              <span class="gen-key-opt-desc">Stronger — slower generation (~5–10 s)</span>
-            </span>
-          </label>
+        <div class="gen-field mb-0">
+          <span class="gen-label" id="keySizeLabel">Key</span>
+          <div class="btn-group w-100 gen-seg" role="radiogroup" aria-labelledby="keySizeLabel">
+            <input class="btn-check" type="radio" name="keySize" id="gKey2048" value="2048" data-desc="Standard: quick to make and works everywhere." checked>
+            <label class="btn btn-outline-primary" for="gKey2048">RSA 2048</label>
+            <input class="btn-check" type="radio" name="keySize" id="gKey4096" value="4096" data-desc="Stronger, but takes about 5–10 seconds to make.">
+            <label class="btn btn-outline-primary" for="gKey4096">RSA 4096</label>
+          </div>
+          <div class="gen-hint" id="keySizeDesc" aria-live="polite">Standard: quick to make and works everywhere.</div>
         </div>
       </div>
 

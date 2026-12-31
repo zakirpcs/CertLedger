@@ -3,125 +3,99 @@
 
 {% block content %}
 <div class="row justify-content-center">
-  <div class="col-lg-7">
-    <h2 class="fw-bold mb-1"><i class="bi bi-upload text-primary me-2"></i>Submit Certificate Request</h2>
-    <p class="text-muted mb-4">Upload your CSR file and provide your contact information for the CA admin.</p>
+  <div class="col-lg-8 col-xl-7">
+    <div class="d-flex align-items-end justify-content-between flex-wrap gap-2 mb-3">
+      <div>
+        <h3 class="fw-bold mb-1"><i class="bi bi-upload text-primary me-2" aria-hidden="true"></i>Submit a certificate request</h3>
+        <p class="text-muted mb-0">Upload a CSR you made yourself. A CA administrator reviews it and signs it.</p>
+      </div>
+      <a href="/generate" class="small text-decoration-none"><i class="bi bi-cpu me-1" aria-hidden="true"></i>No CSR yet? Make one in your browser</a>
+    </div>
 
     {% if success %}
     <div class="alert alert-success border-0 shadow-sm">
-      <h5 class="alert-heading fw-bold mb-2"><i class="bi bi-check-circle-fill me-2"></i>Request Submitted!</h5>
-      <p class="mb-2">Your CSR for <strong>{{ common_name }}</strong> has been received and is pending review.</p>
-      <hr>
-      <p class="mb-2">Your tracking ID:</p>
+      <div class="fw-bold mb-1"><i class="bi bi-check-circle-fill me-2" aria-hidden="true"></i>Request submitted</div>
+      <p class="mb-2">Your request for <strong>{{ common_name }}</strong> is waiting for review. You'll find it in My Certificates.</p>
       <div class="d-flex align-items-center gap-2 flex-wrap">
-        <code class="fs-6 bg-light px-3 py-2 rounded border" id="trackingId">{{ success }}</code>
-        <button class="btn btn-sm btn-outline-secondary" onclick="copyTrackingId()">
-          <i class="bi bi-clipboard"></i> Copy
-        </button>
+        <span class="small">Tracking ID</span>
+        <code class="bg-light px-2 py-1 rounded border" id="trackingId">{{ success }}</code>
+        <button type="button" class="btn btn-sm btn-outline-secondary" id="copyTracking"><i class="bi bi-clipboard me-1" aria-hidden="true"></i>Copy</button>
+        <a href="/status?id={{ success }}" class="btn btn-sm btn-success ms-sm-auto"><i class="bi bi-search me-1" aria-hidden="true"></i>Check status</a>
       </div>
-      <hr>
-      <a href="/status?id={{ success }}" class="btn btn-success btn-sm">
-        <i class="bi bi-search me-1"></i>Check Request Status
-      </a>
     </div>
     {% endif %}
 
     {% if error %}
-    <div class="alert alert-danger border-0 shadow-sm">
-      <i class="bi bi-exclamation-triangle-fill me-2"></i><strong>Error:</strong> {{ error }}
+    <div class="alert alert-danger border-0 shadow-sm py-2" role="alert">
+      <i class="bi bi-exclamation-triangle-fill me-2" aria-hidden="true"></i><strong>Not submitted:</strong> {{ error }}
     </div>
     {% endif %}
 
     {% if not success %}
-    <div class="card shadow-sm border-0">
-      <div class="card-body p-4">
-        <form method="post" enctype="multipart/form-data" novalidate id="csrForm">
-
-          <h6 class="fw-semibold text-muted text-uppercase small mb-3">Request Details</h6>
-          <div class="row g-3 mb-4">
-            <div class="col-md-6">
-              <div class="form-label fw-semibold">Requested by</div>
-              <div class="form-control-plaintext py-1"><i class="bi bi-person-circle text-muted me-1"></i>{{ user.name }}
-                <span class="text-muted small">· {{ user.email or user.username }}</span></div>
-            </div>
-            <div class="col-md-6">
-              <label class="form-label fw-semibold" for="reqDept">Department</label>
-              <input type="text" class="form-control" id="reqDept" name="requester_department" maxlength="255"
-                     value="{{ user.department or '' }}" placeholder="Engineering">
-            </div>
-            <div class="col-md-12">
-              <label class="form-label fw-semibold">Purpose / Notes</label>
-              <textarea class="form-control" name="purpose" rows="2" placeholder="e.g. API gateway TLS certificate for production cluster"></textarea>
-            </div>
+    <form method="post" enctype="multipart/form-data" novalidate id="csrForm" class="card shadow-sm border-0">
+      <div class="card-body p-3 p-md-4">
+        <label class="form-label fw-semibold" for="csrFile">CSR file <span class="text-danger">*</span></label>
+        <div class="cl-upload-area cl-upload-compact" id="uploadArea">
+          <i class="bi bi-file-earmark-arrow-up fs-4 text-muted" aria-hidden="true"></i>
+          <span><span class="fw-semibold">Drop your CSR here or click to choose</span>
+            <span class="d-block text-muted small">PEM-encoded <code>.csr</code> or <code>.pem</code></span></span>
+          <input type="file" class="cl-file-input" name="csr_file" id="csrFile" accept=".csr,.pem,.txt" required>
+        </div>
+        <div id="fileInfo" class="mt-2 d-none">
+          <div class="d-flex align-items-center gap-2 text-success small">
+            <i class="bi bi-file-earmark-check-fill" aria-hidden="true"></i>
+            <span id="fileName" class="fw-semibold"></span>
+            <button type="button" class="btn btn-sm btn-link text-danger p-0" id="clearFile">Remove</button>
           </div>
+        </div>
 
-          <h6 class="fw-semibold text-muted text-uppercase small mb-3">Certificate Request</h6>
-          <div class="row g-3">
-            <div class="col-12">
-              <label class="form-label fw-semibold">CSR File (.csr / .pem) <span class="text-danger">*</span></label>
-              <div class="cl-upload-area" id="uploadArea">
-                <i class="bi bi-file-earmark-code fs-2 text-muted mb-2 d-block"></i>
-                <p class="mb-1 fw-semibold">Drop your CSR file here or click to browse</p>
-                <p class="text-muted small mb-0">PEM-encoded CSR only &mdash; <code>.csr</code>, <code>.pem</code></p>
-                <input type="file" class="cl-file-input" name="csr_file" id="csrFile" accept=".csr,.pem,.txt" required>
-              </div>
-              <div id="fileInfo" class="mt-2 d-none">
-                <div class="d-flex align-items-center gap-2 text-success">
-                  <i class="bi bi-file-earmark-check-fill"></i>
-                  <span id="fileName" class="fw-semibold"></span>
-                  <button type="button" class="btn btn-sm btn-link text-danger p-0" onclick="clearFile()">Remove</button>
-                </div>
-              </div>
+        <div class="row g-3 mt-1">
+          <div class="col-md-7">
+            <span class="form-label fw-semibold d-block" id="certTypeLabel">Type</span>
+            <div class="btn-group w-100 gen-seg" role="radiogroup" aria-labelledby="certTypeLabel">
+              {% for key, t in CERT_TYPES.items() %}
+              <input class="btn-check" type="radio" name="cert_type" id="sType_{{ key }}" value="{{ key }}" data-desc="{{ t.desc }}" {% if key == 'server' %}checked{% endif %}>
+              <label class="btn btn-outline-primary" for="sType_{{ key }}">{{ t.label }}</label>
+              {% endfor %}
             </div>
-
-            <div class="col-md-6">
-              <label class="form-label fw-semibold" for="certType">Certificate Type</label>
-              <select class="form-select" name="cert_type" id="certType">
-                {% for key, t in CERT_TYPES.items() %}
-                <option value="{{ key }}" {% if key == 'server' %}selected{% endif %}>{{ t.label }}</option>
-                {% endfor %}
-              </select>
-              <div class="form-text">Server: TLS for a website or API. Client: mTLS identity for a person, device or service. Server + Client: a service that does both.</div>
-            </div>
-
-            <div class="col-md-6">
-              <label class="form-label fw-semibold">Requested Validity</label>
-              <select class="form-select" name="validity_days">
-                <option value="90">90 days</option>
-                <option value="180">180 days</option>
-                <option value="365" selected>1 year (365 days)</option>
-                <option value="730">2 years (730 days)</option>
-              </select>
-              <div class="form-text">The CA admin may adjust this before signing.</div>
-            </div>
+            <div class="form-text" id="certTypeDesc" aria-live="polite">{{ CERT_TYPES['server'].desc }}</div>
           </div>
-
-          <hr class="my-4">
-          <div class="d-flex gap-2 justify-content-end">
-            <a href="/" class="btn btn-outline-secondary">Cancel</a>
-            <button type="submit" class="btn btn-primary px-4" id="submitBtn">
-              <i class="bi bi-send me-2"></i>Submit Request
-            </button>
+          <div class="col-md-5">
+            <label class="form-label fw-semibold" for="sValidity">Validity</label>
+            <select class="form-select" name="validity_days" id="sValidity">
+              <option value="90">90 days</option>
+              <option value="180">180 days</option>
+              <option value="365" selected>1 year</option>
+              <option value="730">2 years</option>
+            </select>
+            <div class="form-text">The administrator may change it.</div>
           </div>
-        </form>
+          <div class="col-md-5">
+            <label class="form-label fw-semibold" for="reqDept">Department</label>
+            <input type="text" class="form-control" id="reqDept" name="requester_department" maxlength="255"
+                   value="{{ user.department or '' }}" placeholder="Engineering">
+          </div>
+          <div class="col-md-7">
+            <label class="form-label fw-semibold" for="reqPurpose">Purpose <span class="text-muted fw-normal">(optional)</span></label>
+            <input type="text" class="form-control" id="reqPurpose" name="purpose" maxlength="500" placeholder="e.g. API gateway TLS for the production cluster">
+          </div>
+        </div>
       </div>
-    </div>
+      <div class="card-footer bg-transparent d-flex align-items-center flex-wrap gap-2 py-3">
+        <span class="small text-muted me-auto"><i class="bi bi-person-circle me-1" aria-hidden="true"></i>Requesting as {{ user.name }}{% if user.email %} · {{ user.email }}{% endif %}</span>
+        <a href="/" class="btn btn-outline-secondary">Cancel</a>
+        <button type="submit" class="btn btn-primary px-4" id="submitBtn"><i class="bi bi-send me-2" aria-hidden="true"></i>Submit request</button>
+      </div>
+    </form>
 
-    <div class="cl-info-panel mt-4">
-      <h6 class="fw-bold mb-2"><i class="bi bi-terminal me-2"></i>Generate a CSR with OpenSSL</h6>
-      <pre class="cl-code-block mb-0"># Generate private key and CSR
-openssl req -new -newkey rsa:2048 -nodes \
-  -keyout server.key \
-  -out server.csr \
-  -subj "/CN=your.domain.com/O=YourOrg/C=US"
-
-# With Subject Alternative Names (recommended)
-openssl req -new -newkey rsa:2048 -nodes \
-  -keyout server.key \
-  -out server.csr \
-  -config <(cat /etc/ssl/openssl.cnf \
-    &lt;(printf "\n[SAN]\nsubjectAltName=DNS:your.domain.com,DNS:www.your.domain.com"))</pre>
-    </div>
+    <details class="cl-detail-pem mt-3">
+      <summary><i class="bi bi-terminal me-2" aria-hidden="true"></i>Make a CSR with OpenSSL instead</summary>
+      <pre class="cl-code-block mt-2 mb-0">openssl req -new -newkey rsa:2048 -nodes \
+  -keyout server.key -out server.csr \
+  -subj "/CN=your.domain.com" \
+  -addext "subjectAltName=DNS:your.domain.com,DNS:www.your.domain.com"</pre>
+      <p class="small text-muted mb-0 mt-2">Keep <code>server.key</code> private; upload only <code>server.csr</code>. Needs OpenSSL 1.1.1 or later.</p>
+    </details>
     {% endif %}
 
   </div>
@@ -130,22 +104,25 @@ openssl req -new -newkey rsa:2048 -nodes \
 
 {% block scripts %}
 <script>
-function copyTrackingId() {
-  navigator.clipboard.writeText(document.getElementById('trackingId').textContent);
-  event.target.innerHTML = '<i class="bi bi-check"></i> Copied!';
-  setTimeout(() => event.target.innerHTML = '<i class="bi bi-clipboard"></i> Copy', 2000);
-}
-function clearFile() {
-  document.getElementById('csrFile').value = '';
-  document.getElementById('fileInfo').classList.add('d-none');
-  document.getElementById('uploadArea').classList.remove('has-file');
-}
-document.getElementById('csrFile')?.addEventListener('change', function() {
-  if (this.files[0]) {
-    document.getElementById('fileName').textContent = this.files[0].name;
+  document.getElementById('copyTracking')?.addEventListener('click', () => {
+    navigator.clipboard.writeText(document.getElementById('trackingId').textContent)
+      .then(() => showCLToast('Tracking ID copied.', 'success', 2500))
+      .catch(() => showCLToast('Copy failed: select it and copy manually.', 'warning'));
+  });
+  const csrFile = document.getElementById('csrFile');
+  document.getElementById('clearFile')?.addEventListener('click', () => {
+    csrFile.value = '';
+    document.getElementById('fileInfo').classList.add('d-none');
+    document.getElementById('uploadArea').classList.remove('has-file');
+  });
+  csrFile?.addEventListener('change', () => {
+    if (!csrFile.files[0]) return;
+    document.getElementById('fileName').textContent = csrFile.files[0].name;
     document.getElementById('fileInfo').classList.remove('d-none');
     document.getElementById('uploadArea').classList.add('has-file');
-  }
-});
+  });
+  document.querySelectorAll('input[name="cert_type"]').forEach((r) => r.addEventListener('change', () => {
+    document.getElementById('certTypeDesc').textContent = r.dataset.desc;
+  }));
 </script>
 {% endblock %}
