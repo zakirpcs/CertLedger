@@ -16,7 +16,7 @@ from ..ca_ops import CRL_URL as CRL_URL_PUBLIC
 from ..auth import (USER_COOKIE, LEGACY_ADMIN_COOKIE, SESSION_MAX_AGE, create_user_token, verify_password,
                     hash_password, password_problem, DUMMY_PASSWORD_HASH, MFA_COOKIE, MFA_MAX_AGE,
                     create_mfa_token, load_mfa_token, token_matches)
-from .. import audit, csrf, mailer, mfa, renewal
+from .. import audit, csrf, mailer, mfa, paging, renewal
 from ..portal import (current_user, require_user, safe_next, login_redirect, home_for, set_admin_menu,
                       login_blocked, record_failure, clear_failures)
 from ..audit import client_ip as _client_ip
@@ -482,15 +482,21 @@ def _own_request(db: Session, user: User, tracking_id: str) -> CertificateReques
     ).first()
 
 
+_STATUS_PER_PAGE = 20
+
+
 @router.get("/status", response_class=HTMLResponse)
-async def status_page(request: Request, id: str = "", status: str = "", db: Session = Depends(get_db)):
+async def status_page(request: Request, id: str = "", status: str = "", page: int = 1, db: Session = Depends(get_db)):
     """The signed-in user's own requests, or one of them in detail."""
     user = require_user(request, db)
     cert_req = _own_request(db, user, id) if id else None
     query = db.query(CertificateRequest).filter(CertificateRequest.user_id == user.id)
     if status in ("pending", "issued", "revoked", "rejected"):
         query = query.filter(CertificateRequest.status == status)
-    my_requests = [] if cert_req else query.order_by(CertificateRequest.submitted_at.desc()).all()
+    shown = 0 if cert_req else query.count()
+    page, total_pages = paging.clamp(page, shown, _STATUS_PER_PAGE)
+    my_requests = [] if cert_req else (query.order_by(CertificateRequest.submitted_at.desc())
+                                       .offset((page - 1) * _STATUS_PER_PAGE).limit(_STATUS_PER_PAGE).all())
     tally = dict(db.query(CertificateRequest.status, func.count(CertificateRequest.id))
                  .filter(CertificateRequest.user_id == user.id).group_by(CertificateRequest.status).all())
     return templates.TemplateResponse("status.html", {
@@ -503,6 +509,7 @@ async def status_page(request: Request, id: str = "", status: str = "", db: Sess
         "not_found": bool(id and not cert_req),
         "status_filter": status,
         "my_requests": my_requests,
+        "shown": shown, "page": page, "total_pages": total_pages, "per_page": _STATUS_PER_PAGE,
         "tally": {str(getattr(k, "value", k)): v for k, v in tally.items()},
     })
 

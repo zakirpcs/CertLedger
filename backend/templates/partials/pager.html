@@ -1,0 +1,30 @@
+{#- Page links under a list. params: the list's filters (empty ones are left out of the links). -#}
+{% macro pager(page, total_pages, total, per_page, params={}, label='Pages', noun='') %}
+{% if total_pages > 1 %}
+{% set ns = namespace(qs='') %}
+{% for k, v in params.items() if v %}{% set ns.qs = ns.qs ~ k ~ '=' ~ (v | string | urlencode) ~ '&' %}{% endfor %}
+{% set first = [page - 2, 1] | max %}
+<div class="d-flex align-items-center justify-content-between flex-wrap gap-2 px-3 py-2 border-top cl-pager">
+  <span class="text-muted small">Showing {{ (page - 1) * per_page + 1 }}–{{ [page * per_page, total] | min }} of {{ total }}{{ ' ' ~ noun if noun }}</span>
+  <nav aria-label="{{ label }}">
+    <ul class="pagination pagination-sm mb-0">
+      <li class="page-item {% if page == 1 %}disabled{% endif %}">
+        <a class="page-link" href="?{{ ns.qs }}page={{ page - 1 }}" aria-label="Previous page" {% if page == 1 %}tabindex="-1" aria-disabled="true"{% endif %}><i class="bi bi-chevron-left" aria-hidden="true"></i></a>
+      </li>
+      {% for p in page_links(page, total_pages) %}
+      {% if p is none %}
+      <li class="page-item disabled"><span class="page-link">…</span></li>
+      {% else %}
+      <li class="page-item {% if p == page %}active{% endif %}">
+        <a class="page-link" href="?{{ ns.qs }}page={{ p }}" {% if p == page %}aria-current="page"{% endif %} aria-label="Page {{ p }}">{{ p }}</a>
+      </li>
+      {% endif %}
+      {% endfor %}
+      <li class="page-item {% if page == total_pages %}disabled{% endif %}">
+        <a class="page-link" href="?{{ ns.qs }}page={{ page + 1 }}" aria-label="Next page" {% if page == total_pages %}tabindex="-1" aria-disabled="true"{% endif %}><i class="bi bi-chevron-right" aria-hidden="true"></i></a>
+      </li>
+    </ul>
+  </nav>
+</div>
+{% endif %}
+{% endmacro %}

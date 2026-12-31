@@ -11,7 +11,7 @@ from contextlib import asynccontextmanager
 from sqlalchemy import inspect, text
 
 from .database import Base, engine
-from . import csrf, mailer
+from . import csrf, mailer, paging
 from .routers import user, admin as admin_router
 from .ca_ops import CERT_TYPES, CRL_URL
 
@@ -171,6 +171,7 @@ def _configure_templates(tmpl: Jinja2Templates):
     tmpl.env.globals["CERT_TYPES"] = CERT_TYPES
     tmpl.env.globals["CRL_URL"] = CRL_URL
     tmpl.env.globals["csrf_token"] = csrf.token
+    tmpl.env.globals["page_links"] = paging.page_links
 
 
 # Patch the template instances used by routers

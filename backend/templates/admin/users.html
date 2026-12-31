@@ -7,6 +7,11 @@
 {% endblock %}
 
 {% block content %}
+{% from "partials/pager.html" import pager %}
+{#- Action forms post with the list's filters and page, so the list comes back as it was. -#}
+{% set ns = namespace(qs='') %}
+{% for k, v in {'status': status, 'q': q, 'page': page if page > 1 else ''}.items() if v %}{% set ns.qs = ns.qs ~ ('&' if ns.qs else '?') ~ k ~ '=' ~ (v | string | urlencode) %}{% endfor %}
+{% set keep = ns.qs %}
 <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-3">
   <div class="d-flex align-items-baseline flex-wrap gap-2">
     <h3 class="fw-bold mb-0"><i class="bi bi-people-fill text-primary me-2" aria-hidden="true"></i>Users</h3>
@@ -114,17 +119,17 @@
               </button>
               <ul class="dropdown-menu dropdown-menu-end shadow-sm cl-user-menu">
                 <li><a class="dropdown-item cl-edit-user" href="/admin/users/{{ u.id }}/edit" data-user="{{ {'id': u.id, 'name': u.name, 'username': u.username, 'email': u.email or '', 'department': u.department or '', 'role': u.role, 'self': mine} | tojson | forceescape }}"><i class="bi bi-pencil" aria-hidden="true"></i>Edit</a></li>
-                <li><form method="post" action="/admin/users/{{ u.id }}/reset">
+                <li><form method="post" action="/admin/users/{{ u.id }}/reset{{ keep }}">
                   <button type="button" class="dropdown-item"
                           data-confirm-msg="Reset the password for {{ u.name }}? A new temporary password will be shown, and they will be signed out." data-confirm-type="warning">
                     <i class="bi bi-key" aria-hidden="true"></i>Reset password</button></form></li>
                 {% if u.has_2fa %}
-                <li><form method="post" action="/admin/users/{{ u.id }}/reset-2fa">
+                <li><form method="post" action="/admin/users/{{ u.id }}/reset-2fa{{ keep }}">
                   <button type="button" class="dropdown-item"
                           data-confirm-msg="Turn off two-factor sign-in for {{ u.name }}? Do this only if they lost their phone and recovery codes. They are signed out, and sign in with their password alone until they set it up again." data-confirm-type="warning">
                     <i class="bi bi-phone-flip" aria-hidden="true"></i>Reset two-factor</button></form></li>
                 {% endif %}
-                <li><form method="post" action="/admin/users/{{ u.id }}/toggle">
+                <li><form method="post" action="/admin/users/{{ u.id }}/toggle{{ keep }}">
                   {% if u.is_active %}
                   <button type="button" class="dropdown-item"
                           data-confirm-msg="Disable {{ u.name }}? They are signed out and can't sign in until enabled again. Their certificates keep working." data-confirm-type="warning">
@@ -133,7 +138,7 @@
                   <button type="submit" class="dropdown-item"><i class="bi bi-play-circle" aria-hidden="true"></i>Enable</button>
                   {% endif %}</form></li>
                 <li><hr class="dropdown-divider"></li>
-                <li><form method="post" action="/admin/users/{{ u.id }}/delete">
+                <li><form method="post" action="/admin/users/{{ u.id }}/delete{{ keep }}">
                   <button type="button" class="dropdown-item text-danger"
                           data-confirm-msg="Delete the account for {{ u.name }}? Their certificates stay in the ledger and keep working; revoke them separately if needed." data-confirm-type="error">
                     <i class="bi bi-trash" aria-hidden="true"></i>Delete</button></form></li>
@@ -146,6 +151,7 @@
       </tbody>
     </table>
   </div>
+  {{ pager(page, total_pages, shown, per_page, {'status': status, 'q': q}, label='User pages', noun='users') }}
   {% elif total %}
   <p class="text-muted small text-center py-5 mb-0"><i class="bi bi-search me-2" aria-hidden="true"></i>No users match{% if q %} “{{ q }}”{% endif %}{% if status %} among {{ status }} accounts{% endif %}.
     <a href="/admin/users" class="ms-1">Show all users</a></p>
@@ -288,7 +294,7 @@
 <div class="modal fade cl-add-user" id="editUserModal" tabindex="-1" aria-labelledby="editUserTitle" aria-hidden="true"
      data-open="{{ 'true' if t else 'false' }}" data-first="{{ e_first }}">
   <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
-    <form method="post" {% if t %}action="/admin/users/{{ t.id }}/edit"{% endif %} class="modal-content" autocomplete="off" novalidate id="editUserForm">
+    <form method="post" {% if t %}action="/admin/users/{{ t.id }}/edit{{ keep }}"{% endif %} class="modal-content" autocomplete="off" novalidate id="editUserForm">
       <div class="modal-header">
         <span class="cl-modal-icon" aria-hidden="true"><i class="bi bi-pencil-square"></i></span>
         <div class="me-auto">
@@ -382,7 +388,8 @@
   document.querySelectorAll('.cl-edit-user').forEach((link) => link.addEventListener('click', (ev) => {
     ev.preventDefault();
     const u = JSON.parse(link.dataset.user);
-    editForm.action = '/admin/users/' + u.id + '/edit';
+    const listQs = new URLSearchParams([...new URLSearchParams(location.search)].filter(([k]) => ['status', 'q', 'page'].includes(k)));
+    editForm.action = '/admin/users/' + u.id + '/edit' + (listQs.toString() ? '?' + listQs : '');   // come back to the same list
     document.getElementById('eTitleName').textContent = u.name;
     for (const [id, key] of [['eName', 'name'], ['eUser', 'username'], ['eEmail', 'email'], ['eDept', 'department']]) {
       document.getElementById(id).value = u[key];

@@ -14,7 +14,7 @@ from sqlalchemy import func
 
 from ..database import get_db
 from ..models import CertificateRequest, CertStatus, User, AuditEvent
-from .. import backup as ca_backup
+from .. import paging, backup as ca_backup
 from .. import audit, csrf, mailer, renewal
 from ..ca_ops import (certificate_file, ca_exists, init_ca, sign_csr, get_ca_info, generate_crl, parse_csr,
                       check_cert_type, CA_CERT_PATH, CERT_TYPES, DEFAULT_CERT_TYPE, CRL_URL)
@@ -226,19 +226,7 @@ async def pending_list(
 _PER_PAGE = 20
 
 
-def _page_range(page: int, total_pages: int) -> list:
-    if total_pages <= 7:
-        return list(range(1, total_pages + 1))
-    pages: list = [1]
-    w_start = max(2, page - 1)
-    w_end = min(total_pages - 1, page + 1)
-    if w_start > 2:
-        pages.append(None)
-    pages.extend(range(w_start, w_end + 1))
-    if w_end < total_pages - 1:
-        pages.append(None)
-    pages.append(total_pages)
-    return pages
+_page_range = paging.page_links
 
 
 def _certificates_query(db: Session, status: str, search: str):
@@ -670,7 +658,17 @@ def _matches(u: User, status: str) -> bool:
     return status not in USER_FILTERS or _user_state(u) == status
 
 
-def _users_page(request: Request, db: Session, q: str = "", status: str = "", **extra):
+_USERS_PER_PAGE = 25
+
+
+def _users_page(request: Request, db: Session, q: str | None = None, status: str | None = None, page: int | None = None,
+                **extra):
+    # After an action (disable, reset, edit…) stay on the list as it was: the forms post with its filters and page.
+    qp = request.query_params
+    q = qp.get("q", "") if q is None else q
+    status = qp.get("status", "") if status is None else status
+    if page is None:
+        page = int(qp["page"]) if qp.get("page", "").isdigit() else 1
     counts = dict(db.query(CertificateRequest.user_id, func.count(CertificateRequest.id))
                   .filter(CertificateRequest.user_id.isnot(None)).group_by(CertificateRequest.user_id).all())
     everyone = db.query(User).order_by((User.role == "admin").desc(), User.is_active.desc(), User.name).all()
@@ -679,7 +677,12 @@ def _users_page(request: Request, db: Session, q: str = "", status: str = "", **
     needle = q.lower()
     users = [u for u in everyone if _matches(u, status)
              and (not needle or any(needle in (v or "").lower() for v in (u.name, u.username, u.email, u.department)))]
+    shown = len(users)
+    status = status if status in USER_FILTERS else ""
+    page, total_pages = paging.clamp(page, shown, _USERS_PER_PAGE)
+    users = users[(page - 1) * _USERS_PER_PAGE: page * _USERS_PER_PAGE]
     ctx = {"request": request, "users": users, "total": len(everyone), "tally": tally, "cert_counts": counts,
+           "shown": shown, "page": page, "total_pages": total_pages, "per_page": _USERS_PER_PAGE,
            "q": q, "status": status if status in USER_FILTERS else "", "state_of": _user_state,
            "me": request.state.user, "error": None, "notice": None, "temp_password": None, "temp_for": None,
            "created": None, "add_form": {"password_mode": "generate", "role": "user"}, "add_errors": {},
@@ -695,8 +698,9 @@ def _users_page(request: Request, db: Session, q: str = "", status: str = "", **
 
 
 @router.get("/users", response_class=HTMLResponse)
-async def users_list(request: Request, q: str = "", status: str = "", db: Session = Depends(get_db), _=Depends(require_admin)):
-    return _users_page(request, db, q=q, status=status)
+async def users_list(request: Request, q: str = "", status: str = "", page: int = 1,
+                     db: Session = Depends(get_db), _=Depends(require_admin)):
+    return _users_page(request, db, q=q, status=status, page=page)
 
 
 def _clean_account_fields(db: Session, name: str, username: str, email: str, department: str, role: str,

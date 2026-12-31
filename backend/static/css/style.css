@@ -2143,3 +2143,9 @@ body { background: #f8fafc; color: #1e293b; }
   .cl-act-when { grid-column: 1; grid-row: 2; }
   .cl-act-ip { grid-column: 2; grid-row: 2; text-align: right; }
 }
+
+/* ── Pager under long lists (partials/pager.html) ── */
+.cl-pager .pagination { gap: 3px; }
+.cl-pager .page-link { border-radius: 6px !important; min-width: 30px; text-align: center; line-height: 1.25; }
+.cl-pager .page-item:not(.active) .page-link { color: var(--ent-text); }
+.cl-pager .page-item.disabled .page-link { color: var(--bs-secondary-color); background: transparent; }

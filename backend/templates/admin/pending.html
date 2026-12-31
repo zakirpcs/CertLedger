@@ -8,6 +8,7 @@
 {% endblock %}
 
 {% block content %}
+{% from "partials/pager.html" import pager %}
 <div class="d-flex align-items-baseline flex-wrap gap-2 mb-3">
   <h3 class="fw-bold mb-0"><i class="bi bi-hourglass-split text-warning me-2" aria-hidden="true"></i>Pending Requests</h3>
   <span id="pendingBadge" class="text-muted small">{% if total %}{{ total }} waiting{% if search %} · matching "{{ search }}"{% endif %}{% endif %}</span>
@@ -81,33 +82,7 @@
       </table>
     </div>
 
-    {% if total_pages > 1 %}
-    {% set qs_base = 'search=' ~ search %}
-    <div class="d-flex align-items-center justify-content-between px-3 py-2 border-top">
-      <span class="text-muted small">
-        Showing {{ (page - 1) * per_page + 1 }}–{{ [page * per_page, total] | min }} of {{ total }}
-      </span>
-      <nav aria-label="Page navigation">
-        <ul class="pagination pagination-sm mb-0">
-          <li class="page-item {% if page == 1 %}disabled{% endif %}">
-            <a class="page-link" href="?{{ qs_base }}&page={{ page - 1 }}" aria-label="Previous">&#8249;</a>
-          </li>
-          {% for p in page_range %}
-          {% if p is none %}
-          <li class="page-item disabled"><span class="page-link">…</span></li>
-          {% else %}
-          <li class="page-item {% if p == page %}active{% endif %}">
-            <a class="page-link" href="?{{ qs_base }}&page={{ p }}">{{ p }}</a>
-          </li>
-          {% endif %}
-          {% endfor %}
-          <li class="page-item {% if page == total_pages %}disabled{% endif %}">
-            <a class="page-link" href="?{{ qs_base }}&page={{ page + 1 }}" aria-label="Next">&#8250;</a>
-          </li>
-        </ul>
-      </nav>
-    </div>
-    {% endif %}
+    {{ pager(page, total_pages, total, per_page, {'search': search}, label='Pending request pages', noun='requests') }}
   {% endif %}
   </div>
 </div>

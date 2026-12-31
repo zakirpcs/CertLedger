@@ -2,6 +2,7 @@
 {% block title %}Check Status{% endblock %}
 
 {% block content %}
+{% from "partials/pager.html" import pager %}
 {% set soft = {'pending': 'warning', 'issued': 'success', 'revoked': 'danger', 'rejected': 'secondary'} %}
 {% set label = {'pending': 'Pending', 'issued': 'Issued', 'revoked': 'Revoked', 'rejected': 'Rejected'} %}
 <div class="row justify-content-center">
@@ -66,6 +67,7 @@
           </tbody>
         </table>
       </div>
+      {{ pager(page, total_pages, shown, per_page, {'status': status_filter}, label='Request pages', noun='requests') }}
       {% else %}
       <div class="card-body py-5 text-center text-muted small">
         <i class="bi bi-inbox fs-3 d-block mb-2" aria-hidden="true"></i>
