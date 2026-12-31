@@ -2122,3 +2122,24 @@ body { background: #f8fafc; color: #1e293b; }
 .cl-twofa-dialog .cl-pw-foot { padding: 10px 20px; }
 .cl-twofa-dialog > .card-body { overflow-y: auto; }
 @media (max-width: 575.98px) { .cl-twofa-dialog .cl-pw-head .cl-modal-sub { display: none; } }
+
+/* ── Activity log, tighter (rows 38 → 32 px; two lines per event on phones) ── */
+.cl-act-title h3 { font-size: 1.35rem; }
+.cl-activity td { font-size: .8125rem; }
+@media (min-width: 768px) {
+  .ent-app .table.cl-activity > tbody > tr > td { padding: .3rem .75rem; }
+  .ent-app .table.cl-activity > thead > tr > th { padding: .35rem .75rem; }
+  .cl-act-when, .cl-act-who, .cl-act-ip { width: 1%; }
+}
+.cl-activity-badge { font-size: .7rem; padding: .25em .5em; }
+.cl-activity-filters .form-select-sm, .cl-activity-filters .form-control-sm { min-height: 31px; }
+@media (max-width: 767.98px) {
+  .cl-act-title .small { flex-basis: 100%; }
+  .cl-activity-filters .cl-search-input { order: -1; flex-basis: 100%; }
+  .cl-activity-cat { flex: 1; }
+  .ent-app .table.cl-activity > tbody > tr { grid-template-columns: 1fr auto; row-gap: .1rem; padding: .45rem .75rem; }
+  .cl-act-event { grid-column: 1; grid-row: 1; min-width: 0; }
+  .cl-act-who { grid-column: 2; grid-row: 1; }
+  .cl-act-when { grid-column: 1; grid-row: 2; }
+  .cl-act-ip { grid-column: 2; grid-row: 2; text-align: right; }
+}

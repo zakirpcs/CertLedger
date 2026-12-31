@@ -933,6 +933,7 @@ async def activity_log(request: Request, category: str = "", q: str = "", page: 
         "request": request, "events": events, "actions": audit.ACTIONS, "categories": audit.CATEGORIES,
         "category": category, "q": q, "page": page, "total": total, "total_pages": total_pages,
         "page_range": _page_range(page, total_pages), "per_page": _ACTIVITY_PER_PAGE,
+        "today": datetime.datetime.now(datetime.timezone.utc).date(),
     })
 
 
