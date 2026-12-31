@@ -1,0 +1,123 @@
+{#- The two-factor card's contents: used by the /account/2fa page and, with in_dialog, by the account menu's dialog. -#}
+<div class="cl-pw-head" data-twofa-state="{{ state }}">
+  <span class="cl-modal-icon" aria-hidden="true"><i class="bi bi-phone-vibrate"></i></span>
+  <div class="me-auto">
+    {% if in_dialog %}<h5 class="cl-pw-title" id="twofaTitle">Two-factor sign-in</h5>{% else %}<h1 class="cl-pw-title">Two-factor sign-in</h1>{% endif %}
+    <p class="cl-modal-sub mb-0">After your password, a code from your phone. A stolen password alone can't sign in.</p>
+  </div>
+  {% if state in ('on', 'codes') %}
+  <span class="badge rounded-pill cl-dash-status bg-success-subtle text-success-emphasis cl-2fa-state"><i class="bi bi-shield-check me-1" aria-hidden="true"></i>On</span>
+  {% elif state == 'setup' %}
+  <span class="badge rounded-pill cl-dash-status bg-warning-subtle text-warning-emphasis cl-2fa-state">Setting up</span>
+  {% else %}
+  <span class="badge rounded-pill cl-dash-status bg-secondary-subtle text-secondary-emphasis cl-2fa-state"><i class="bi bi-shield me-1" aria-hidden="true"></i>Off</span>
+  {% endif %}
+  {% if in_dialog %}<button type="button" class="btn-close ms-1" data-bs-dismiss="modal" aria-label="Close"></button>{% endif %}
+</div>
+
+<div class="card-body">
+  {% if error %}
+  <div class="alert alert-danger py-2 small d-flex gap-2 mb-3" role="alert">
+    <i class="bi bi-exclamation-circle-fill" aria-hidden="true"></i><span>{{ error }}</span>
+  </div>
+  {% endif %}
+
+  {% if state == 'off' %}
+  <p class="mb-1">You need an authenticator app on your phone: Microsoft or Google Authenticator, or a password manager
+    with one-time codes such as 1Password, Bitwarden or KeePassXC.</p>
+  {% if user.is_admin %}<p class="small text-warning-emphasis mb-0"><i class="bi bi-exclamation-triangle me-1" aria-hidden="true"></i>Recommended for administrators.</p>{% endif %}
+
+  {% elif state == 'setup' %}
+  <div class="cl-2fa-setup">
+    <div class="cl-2fa-qr" role="img" aria-label="QR code to add CertLedger to your authenticator app">{{ qr_svg | safe }}</div>
+    <ol class="cl-2fa-list">
+      <li>
+        <div class="fw-semibold">Scan the QR code with your app</div>
+        <div class="small text-muted mb-1">In the app: <em>Add account</em> or <em>+</em>. Can't scan? Enter this key (time-based):</div>
+        <div class="d-flex align-items-center gap-2">
+          <code class="cl-2fa-secret" id="totpSecret">{{ secret }}</code>
+          <button type="button" class="btn btn-outline-secondary btn-sm flex-none" data-copy-target="totpSecret" aria-label="Copy key">
+            <i class="bi bi-clipboard" aria-hidden="true"></i></button>
+        </div>
+      </li>
+      <li>
+        <label class="fw-semibold d-block mb-1" for="code">Enter the 6-digit code it shows</label>
+        <form method="post" action="/account/2fa/enable" class="cl-2fa-codeform">
+          <input type="text" class="form-control cl-2fa-code" id="code" name="code" required maxlength="7"
+                 inputmode="numeric" autocomplete="one-time-code" pattern="[0-9 ]{6,7}" placeholder="123456" autofocus>
+          <button type="submit" class="btn btn-primary"><i class="bi bi-check2 me-1" aria-hidden="true"></i>Turn on</button>
+        </form>
+      </li>
+    </ol>
+  </div>
+
+  {% elif state == 'codes' %}
+  <div class="alert alert-success py-2 small d-flex gap-2 mb-3" role="status">
+    <i class="bi bi-check-circle-fill" aria-hidden="true"></i><span>Two-factor sign-in is on. Other sessions of your account were signed out.</span>
+  </div>
+  <div class="fw-semibold mb-1"><i class="bi bi-key me-1 text-primary" aria-hidden="true"></i>Save your recovery codes</div>
+  <p class="small text-muted mb-2">If you lose your phone, each code signs you in once instead of the app code.
+    <strong class="text-body">They are shown only now.</strong> Keep them away from your phone, e.g. in a password manager.</p>
+  <ul class="cl-recovery-codes" id="recoveryCodes">
+    {% for c in codes %}<li><code>{{ c }}</code></li>{% endfor %}
+  </ul>
+  <div class="d-flex flex-wrap gap-2 mt-2">
+    <button type="button" class="btn btn-outline-secondary btn-sm" data-copy-target="recoveryCodes">
+      <i class="bi bi-clipboard me-1" aria-hidden="true"></i>Copy</button>
+    <a class="btn btn-outline-secondary btn-sm" download="certledger-recovery-codes-{{ user.username }}.txt"
+       href="data:text/plain;charset=utf-8,{{ ('CertLedger recovery codes for ' ~ user.username ~ '\nEach code works once.\n\n' ~ codes | join('\n') ~ '\n') | urlencode }}">
+      <i class="bi bi-download me-1" aria-hidden="true"></i>Download .txt</a>
+  </div>
+
+  {% else %}
+  <div class="cl-2fa-row">
+    <div class="me-auto">
+      <div class="fw-semibold">Recovery codes</div>
+      <div class="small text-muted"><strong class="{{ 'text-danger' if recovery_left <= 2 else 'text-body' }}">{{ recovery_left }} of 8</strong> left{% if recovery_left <= 2 %}: make new ones soon{% endif %}. New ones replace them.
+        On since {{ user.totp_enabled_at.strftime('%Y-%m-%d') }}.</div>
+    </div>
+    <form method="post" action="/account/2fa/recovery" class="cl-2fa-codeform">
+      <label for="codeNew" class="visually-hidden">Current 6-digit code</label>
+      <input type="text" class="form-control form-control-sm cl-2fa-code" id="codeNew" name="code" required maxlength="7"
+             inputmode="numeric" autocomplete="one-time-code" placeholder="App code">
+      <button type="submit" class="btn btn-sm btn-outline-primary" title="Makes 8 new codes; the old ones stop working">Make new codes</button>
+    </form>
+  </div>
+  <div class="cl-2fa-row">
+    <div class="me-auto">
+      <div class="fw-semibold">Turn off</div>
+      <div class="small text-muted">Your password alone will be enough.</div>
+    </div>
+    <form method="post" action="/account/2fa/disable" class="cl-2fa-codeform">
+      <input type="text" name="username" value="{{ user.username }}" autocomplete="username" hidden>
+      <label class="visually-hidden" for="pwOff">Password</label>
+      <input type="password" class="form-control form-control-sm cl-2fa-pw" id="pwOff" name="password" required autocomplete="current-password" placeholder="Password">
+      <label class="visually-hidden" for="codeOff">App code</label>
+      <input type="text" class="form-control form-control-sm cl-2fa-code" id="codeOff" name="code" required maxlength="7" inputmode="numeric" autocomplete="one-time-code" placeholder="App code">
+      <button type="submit" class="btn btn-sm btn-outline-danger">Turn off</button>
+    </form>
+  </div>
+  {% endif %}
+</div>
+
+{% if state == 'off' %}
+<div class="cl-pw-foot">
+  <span class="cl-modal-note me-auto"><i class="bi bi-clock" aria-hidden="true"></i>Takes about a minute.</span>
+  <form method="post" action="/account/2fa/start" class="m-0">
+    <button type="submit" class="btn btn-primary"><i class="bi bi-qr-code me-1" aria-hidden="true"></i>Set up two-factor sign-in</button>
+  </form>
+</div>
+{% elif state == 'setup' %}
+<div class="cl-pw-foot">
+  <span class="cl-modal-note me-auto"><i class="bi bi-info-circle" aria-hidden="true"></i>Nothing changes until you enter a code.</span>
+  <form method="post" action="/account/2fa/cancel" class="m-0">
+    <button type="submit" class="btn btn-outline-secondary">Cancel setup</button>
+  </form>
+</div>
+{% elif state == 'codes' %}
+<div class="cl-pw-foot">
+  <span class="cl-modal-note me-auto"><i class="bi bi-shield-lock" aria-hidden="true"></i>You can make new codes later.</span>
+  {% if in_dialog %}<button type="button" class="btn btn-primary" data-twofa-saved><i class="bi bi-check2 me-1" aria-hidden="true"></i>I've saved them</button>
+  {% else %}<a href="/account/2fa" class="btn btn-primary"><i class="bi bi-check2 me-1" aria-hidden="true"></i>I've saved them</a>{% endif %}
+</div>
+{% endif %}

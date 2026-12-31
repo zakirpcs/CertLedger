@@ -1,0 +1,89 @@
+{#- Two-factor sign-in as a dialog, opened from the account menu (and reminders) on any page.
+    Its contents come from /account/2fa (the same card as the page), and each form inside is sent
+    in the background; /account/2fa stays as a page. -#}
+{% set me = request.state.user %}
+{% if me and not me.must_change_password and request.url.path != '/account/2fa' %}
+<div class="modal fade" id="twofaModal" tabindex="-1" aria-labelledby="twofaTitle" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable modal-lg">
+    <div class="modal-content cl-pw-card cl-twofa-dialog" id="twofaContent" aria-live="polite">
+      <div class="p-4 text-center text-muted small"><span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>Loading…</div>
+    </div>
+  </div>
+</div>
+<script>
+  (function () {
+    const modal = document.getElementById('twofaModal');
+    const box = document.getElementById('twofaContent');
+    const loading = box.innerHTML;
+    let startState = null, state = null;
+
+    const stateNow = () => (box.querySelector('[data-twofa-state]') || {}).dataset?.twofaState || null;
+    function lockWhileCodesShown() {
+      // Recovery codes are shown only once: don't lose them to a stray click or Escape.
+      const inst = bootstrap.Modal.getInstance(modal);
+      if (!inst) return;
+      inst._config.backdrop = state === 'codes' ? 'static' : true;
+      inst._config.keyboard = state !== 'codes';
+    }
+    function show(html) {
+      box.innerHTML = html;
+      state = stateNow();
+      if (startState === null) startState = state;
+      lockWhileCodesShown();
+      const first = box.querySelector('.alert-danger') ? box.querySelector('input:not([hidden]):not([type=hidden])') : box.querySelector('[autofocus], .card-body input:not([hidden]):not([type=hidden])');
+      (first || box.querySelector('.btn-primary, .btn-close'))?.focus();
+    }
+    async function load(url, opts) {
+      try {
+        const resp = await fetch(url, Object.assign({ headers: { 'X-CL-Fragment': '1' } }, opts || {}));
+        const html = await resp.text();
+        if (resp.redirected && !/\/account\/2fa$/.test(new URL(resp.url).pathname)) { location.href = resp.url; return; }   // e.g. signed out
+        show(html);
+      } catch (e) {
+        box.innerHTML = '<div class="p-4"><div class="alert alert-danger small mb-3">Could not reach CertLedger. Check your connection and try again.</div>' +
+          '<button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">Close</button></div>';
+      }
+    }
+
+    document.querySelectorAll('a[href="/account/2fa"]').forEach((a) => a.addEventListener('click', (e) => {
+      if (e.ctrlKey || e.metaKey || e.shiftKey || e.button === 1) return;   // new tab: the page
+      e.preventDefault();
+      bootstrap.Modal.getOrCreateInstance(modal).show();
+    }));
+    modal.addEventListener('show.bs.modal', () => { box.innerHTML = loading; startState = state = null; load('/account/2fa'); });
+    const isOn = (st) => st === 'on' || st === 'codes';
+    modal.addEventListener('hidden.bs.modal', () => {
+      // Turned on or off: the menu and reminders on this page are out of date.
+      const changed = startState !== null && isOn(state) !== isOn(startState);
+      const unfinished = state === 'setup';
+      box.innerHTML = loading;                       // drop codes and keys from the page
+      if (unfinished) {                              // closing an unfinished setup cancels it, as "Cancel setup" would
+        fetch('/account/2fa/cancel', { method: 'POST', headers: { 'X-CL-Fragment': '1' } }).finally(() => { if (changed) location.reload(); });
+      } else if (changed) {
+        location.reload();
+      }
+    });
+
+    box.addEventListener('submit', (e) => {
+      const form = e.target.closest('form');
+      if (!form) return;
+      e.preventDefault();
+      if (!form.checkValidity()) { form.reportValidity(); return; }
+      const btn = form.querySelector('[type=submit]');
+      if (btn) { btn.disabled = true; btn.insertAdjacentHTML('afterbegin', '<span class="spinner-border spinner-border-sm me-1" aria-hidden="true"></span>'); }
+      load(form.action, { method: 'POST', body: new FormData(form) });
+    });
+    box.addEventListener('click', async (e) => {
+      if (e.target.closest('[data-twofa-saved]')) { bootstrap.Modal.getInstance(modal).hide(); return; }
+      const copy = e.target.closest('[data-copy-target]');
+      if (!copy) return;
+      const el = document.getElementById(copy.dataset.copyTarget);
+      const text = el.tagName === 'UL' ? [...el.querySelectorAll('code')].map((c) => c.textContent).join('\n') : el.textContent.replace(/\s/g, '');
+      try { await navigator.clipboard.writeText(text); } catch (err) { return; }
+      const label = copy.innerHTML;
+      copy.innerHTML = '<i class="bi bi-check2 me-1" aria-hidden="true"></i>Copied';
+      setTimeout(() => { copy.innerHTML = label; }, 1500);
+    });
+  })();
+</script>
+{% endif %}

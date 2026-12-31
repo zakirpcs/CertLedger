@@ -245,6 +245,9 @@ def _2fa_page(request: Request, user: User, *, error: str | None = None, codes: 
     if state == "setup":
         ctx["qr_svg"] = mfa.qr_svg(mfa.provisioning_uri(user.totp_secret, user.username))
         ctx["secret"] = mfa.format_secret(user.totp_secret)
+    if request.headers.get("x-cl-fragment") == "1":          # the account menu's dialog
+        ctx["in_dialog"] = True
+        return templates.TemplateResponse("partials/twofa_card.html", ctx, status_code=status_code)
     return templates.TemplateResponse("account_2fa.html", ctx, status_code=status_code)
 
 

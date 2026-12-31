@@ -67,6 +67,7 @@
 <script src="/static/vendor/bootstrap.bundle.min.js"></script>
 <script src="/static/js/main.js?v={{ static_v }}"></script>
 {% include "partials/password_modal.html" %}
+{% include "partials/twofa_modal.html" %}
 <script>
   // Wire data-confirm-msg buttons: intercept click, show confirm modal, submit form on OK
   document.addEventListener('click', e => {

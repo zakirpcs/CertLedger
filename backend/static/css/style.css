@@ -2117,3 +2117,8 @@ body { background: #f8fafc; color: #1e293b; }
 .cl-sub-label { display: block; font-size: .8125rem; font-weight: 600; margin-bottom: 4px; }
 .cl-upload-area.cl-upload-slim { padding: 12px 14px; justify-content: flex-start; }
 .cl-upload-slim .cl-upload-clear { position: relative; z-index: 2; margin-left: auto; }
+.cl-twofa-dialog .cl-pw-head { padding: 16px 20px 12px; }
+.cl-twofa-dialog > .card-body { padding: 16px 20px; }
+.cl-twofa-dialog .cl-pw-foot { padding: 10px 20px; }
+.cl-twofa-dialog > .card-body { overflow-y: auto; }
+@media (max-width: 575.98px) { .cl-twofa-dialog .cl-pw-head .cl-modal-sub { display: none; } }
