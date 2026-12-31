@@ -9,13 +9,13 @@
 
 {% block content %}
 {% from "partials/pager.html" import pager %}
-<div class="d-flex align-items-baseline flex-wrap gap-2 mb-3">
+<div class="d-flex align-items-baseline flex-wrap column-gap-2 mb-2 cl-act-title">
   <h3 class="fw-bold mb-0"><i class="bi bi-hourglass-split text-warning me-2" aria-hidden="true"></i>Pending Requests</h3>
   <span id="pendingBadge" class="text-muted small">{% if total %}{{ total }} waiting{% if search %} · matching "{{ search }}"{% endif %}{% endif %}</span>
 </div>
 
 <div class="card border-0 shadow-sm">
-  <form method="get" id="pendingSearchForm" class="d-flex gap-2 flex-wrap align-items-center p-2 p-md-3 border-bottom" autocomplete="off" role="search">
+  <form method="get" id="pendingSearchForm" class="d-flex gap-2 flex-wrap align-items-center p-2 border-bottom" autocomplete="off" role="search">
     <label class="visually-hidden" for="pendingSearch">Search</label>
     <div class="cl-search-input flex-grow-1 cl-cert-search">
       <i class="bi bi-search" aria-hidden="true"></i>
@@ -40,7 +40,7 @@
             <th>Also covers</th>
             <th>Type</th>
             <th>Requester</th>
-            <th>Validity</th>
+            <th title="Requested validity in days">Validity</th>
             <th>Waiting</th>
             <th><span class="visually-hidden">Actions</span></th>
           </tr>
@@ -48,17 +48,18 @@
         <tbody>
           {% for r in requests %}
           {% set sans = r.sans_json | from_json if r.sans_json else [] %}
-          {% set extra = sans | reject('equalto', r.common_name) | list %}
+          {#- Stored as "DNS:host", "IP:10.0.0.1"…: show the value, and leave out the name the certificate is already called. -#}
+          {% set extra = sans | map('replace', 'DNS:', '', 1) | map('replace', 'IP:', '', 1) | map('replace', 'email:', '', 1) | map('replace', 'URI:', '', 1) | reject('equalto', r.common_name) | list %}
           {% set mins = ((now_naive - r.submitted_at).total_seconds() // 60) | int if r.submitted_at else none %}
           <tr>
-            <td class="cl-cert-name"><a href="/admin/certificate/{{ r.id }}">{{ r.common_name or '—' }}</a></td>
+            <td class="cl-cert-name"><a href="/admin/certificate/{{ r.id }}" title="{{ r.common_name }}">{{ r.common_name or '—' }}</a></td>
             <td class="cl-pend-sans"{% if extra %} title="{{ extra | join(', ') }}"{% endif %}>
               {%- if extra %}<span class="cl-pend-san">{{ extra[0] }}</span>{% if extra | length > 1 %} <span class="text-muted">+{{ extra | length - 1 }} more</span>{% endif %}
               {%- else %}<span class="text-muted cl-cert-dash">—</span>{% endif -%}
             </td>
             <td class="cl-cert-type">{% set ct = CERT_TYPES.get(r.cert_type or 'both') %}<span class="badge cl-type-badge cl-type-{{ r.cert_type or 'both' }}" title="{{ ct.desc }}">{{ ct.label }}</span></td>
             <td class="cl-cert-who" title="{{ r.requester_email }}{% if r.requester_department %} · {{ r.requester_department }}{% endif %}">{{ r.requester_name }}</td>
-            <td class="cl-pend-validity">{{ r.validity_days }} days</td>
+            <td class="cl-pend-validity">{{ r.validity_days }} d</td>
             <td class="cl-pend-wait{{ ' text-warning-emphasis fw-semibold' if mins is not none and mins >= 7 * 1440 else '' }}"
                 {% if r.submitted_at %}title="Submitted {{ r.submitted_at.strftime('%Y-%m-%d %H:%M') }} UTC"{% endif %}>
               {%- if mins is none %}—
