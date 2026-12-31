@@ -1956,9 +1956,64 @@ body { background: #f8fafc; color: #1e293b; }
 /* CA information */
 .cl-ca-serial, .cl-ca-fp { font-size: .8rem; color: var(--bs-body-color); overflow-wrap: anywhere; word-break: break-all; }
 
-/* ── Add user dialog: segmented choices use the app accent ── */
-.ent-app .btn-check:checked + .btn-outline-primary,
-.ent-app .btn-check:active + .btn-outline-primary {
-  background: var(--ent-accent); border-color: var(--ent-accent); color: #fff;
+/* ── Add user dialog ── */
+.cl-add-user .modal-dialog { max-width: 640px; }
+.cl-add-user .modal-content { border: 0; border-radius: 14px; box-shadow: 0 24px 48px -12px rgba(16, 24, 40, .25); }
+.cl-add-user .modal-header { gap: 12px; align-items: center; padding: 18px 22px 14px; border-bottom: 1px solid var(--ent-border); }
+.cl-add-user .modal-title { font-size: 1.05rem; font-weight: 700; color: var(--ent-text); margin: 0; }
+.cl-modal-icon {
+  flex: none; width: 40px; height: 40px; border-radius: 10px; display: grid; place-items: center;
+  background: var(--ent-accent-soft); color: var(--ent-accent); font-size: 1.2rem;
 }
-.ent-app .btn-check:focus-visible + .btn-outline-primary { box-shadow: 0 0 0 .2rem rgba(29, 78, 216, .25); }
+.cl-modal-sub { font-size: .8rem; color: var(--ent-text-muted); }
+.cl-add-user .modal-body { padding: 6px 22px 20px; }
+.cl-modal-section {
+  font-size: .7rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase;
+  color: var(--ent-text-faint); margin: 18px 0 8px;
+}
+.cl-add-user .form-label { font-size: .8rem; font-weight: 600; color: var(--ent-text); margin-bottom: 4px; }
+.cl-optional { font-weight: 400; color: var(--ent-text-faint); margin-left: 2px; }
+.cl-ifield { position: relative; }
+.cl-ifield > i {
+  position: absolute; left: 12px; top: 0; height: calc(1.5em + .75rem + 2px);
+  display: flex; align-items: center; color: var(--ent-text-faint); pointer-events: none; z-index: 2;
+  transition: color .15s ease;
+}
+.cl-ifield:focus-within > i { color: var(--ent-accent); }
+.ent-app .cl-ifield > .form-control { padding-left: 36px; border-radius: 9px; font-size: .875rem; }
+.cl-ifield > .form-control::placeholder { color: #b6c0cf; opacity: 1; }
+.cl-ifield > .form-control:hover:not(:focus):not(.is-invalid) { border-color: var(--ent-text-faint); }
+.cl-ifield:has(.is-invalid) > i { color: var(--bs-danger); }
+.cl-ifield .invalid-feedback { font-size: .75rem; }
+
+.cl-choice {
+  display: flex; align-items: center; gap: 12px; height: 100%; margin: 0; padding: 12px 14px;
+  border: 1px solid var(--ent-border-strong); border-radius: 10px; background: var(--ent-surface);
+  cursor: pointer; transition: border-color .15s ease, background-color .15s ease, box-shadow .15s ease;
+}
+.cl-choice:hover { border-color: var(--ent-text-faint); }
+.cl-choice-icon {
+  flex: none; width: 34px; height: 34px; border-radius: 8px; display: grid; place-items: center;
+  background: var(--ent-surface-2, #f1f4f9); color: var(--ent-text-muted); font-size: 1rem;
+  transition: background-color .15s ease, color .15s ease;
+}
+.cl-choice-title { display: block; font-size: .85rem; font-weight: 600; color: var(--ent-text); line-height: 1.25; }
+.cl-choice-desc { display: block; font-size: .75rem; color: var(--ent-text-muted); line-height: 1.35; margin-top: 2px; }
+.cl-choice-check { margin-left: auto; align-self: flex-start; color: var(--ent-accent); opacity: 0; transform: scale(.6); transition: opacity .15s ease, transform .15s ease; }
+.btn-check:checked + .cl-choice { border-color: var(--ent-accent); background: #f5f8ff; box-shadow: 0 0 0 1px var(--ent-accent); }
+.btn-check:checked + .cl-choice .cl-choice-icon { background: var(--ent-accent); color: #fff; }
+.btn-check:checked + .cl-choice .cl-choice-check { opacity: 1; transform: none; }
+.btn-check:focus-visible + .cl-choice { box-shadow: 0 0 0 1px var(--ent-accent), 0 0 0 4px rgba(29, 78, 216, .2); }
+
+.cl-add-user .modal-footer { padding: 12px 22px; border-top: 1px solid var(--ent-border); background: #fafbfd; border-radius: 0 0 14px 14px; gap: 8px; }
+.cl-add-user .modal-footer > * { margin: 0; }
+.cl-add-user .modal-footer .btn { font-size: .85rem; padding: 7px 16px; }
+.cl-add-user .modal-body > .alert { margin: 14px 0 0; }
+.cl-modal-note { font-size: .75rem; color: var(--ent-text-muted); display: inline-flex; align-items: center; gap: 6px; }
+@media (max-width: 575.98px) {
+  .cl-modal-note { width: 100%; }
+  .cl-add-user .modal-footer .btn { flex: 1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .cl-choice, .cl-choice-icon, .cl-choice-check, .cl-ifield > i { transition: none; }
+}
