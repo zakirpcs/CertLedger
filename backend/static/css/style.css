@@ -2047,3 +2047,26 @@ body { background: #f8fafc; color: #1e293b; }
 .cl-pw-foot .btn { font-size: .85rem; padding: 7px 16px; }
 .cl-pw-ok { background: #dcfce7; color: #15803d; }
 @media (max-width: 575.98px) { .cl-pw-foot .btn { width: 100%; } }
+
+/* ── Two-factor page (inside .cl-pw-card) ── */
+.cl-pw-head .cl-2fa-state { flex: none; }
+.cl-2fa-setup { display: flex; gap: 20px; align-items: flex-start; }
+.cl-2fa-setup .cl-2fa-qr svg { width: 150px; height: 150px; }
+.cl-2fa-list { flex: 1; min-width: 0; margin: 0; padding-left: 1.2rem; display: grid; gap: 14px; }
+.cl-2fa-list > li::marker { font-weight: 700; color: var(--ent-accent); }
+.cl-2fa-setup .cl-2fa-secret { flex: 1; min-width: 0; font-size: .8125rem; padding: 6px 8px; }
+.cl-2fa-row { display: flex; align-items: center; flex-wrap: wrap; gap: 10px 16px; padding: 12px 0; }
+.cl-2fa-row + .cl-2fa-row { border-top: 1px solid var(--ent-border); }
+.cl-2fa-row:first-child { padding-top: 0; }
+.cl-2fa-row:last-child { padding-bottom: 0; }
+.cl-2fa-row .cl-2fa-code { width: 7.5rem; font-size: .875rem; letter-spacing: .08em; }
+.cl-2fa-row > .me-auto { flex: 1 1 240px; min-width: 0; }
+.cl-2fa-row > form { flex: none; flex-wrap: nowrap; }
+.cl-2fa-pw { width: 10rem; }
+@media (max-width: 575.98px) {
+  .cl-2fa-setup { flex-direction: column; align-items: center; }
+  .cl-2fa-list { width: 100%; }
+  .cl-2fa-row > form { width: 100%; flex-wrap: wrap; }
+  .cl-2fa-row .cl-2fa-code, .cl-2fa-pw { flex: 1 1 0; width: auto; min-width: 0; }
+  .cl-2fa-row .cl-2fa-pw { flex-basis: 100%; }
+}

@@ -205,7 +205,7 @@ r = s6.post(B + "/login/verify", data={"code": codes[0].upper()}, allow_redirect
 check("recovery code signs in (case-insensitive)", r.status_code == 302 and "7 left" in db("select summary from audit_events where action='mfa.recovery_used'"))
 s7, _ = session("admin", ADMIN_PW)
 check("a recovery code works once", s7.post(B + "/login/verify", data={"code": codes[0]}, allow_redirects=False).status_code == 401)
-check("account page: 7 of 8 left", "<strong>7</strong> of 8" in a.get(B + "/account/2fa").text)
+check("account page: 7 of 8 left", "7 of 8</strong> left" in a.get(B + "/account/2fa").text)
 # throttling
 s8, _ = session("admin", ADMIN_PW)
 codes_seen = [s8.post(B + "/login/verify", data={"code": f"{i:06d}"}, allow_redirects=False).status_code for i in range(5)]
