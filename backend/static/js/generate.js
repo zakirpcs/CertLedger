@@ -167,7 +167,7 @@
     const btn = e.target.querySelector('button[type=submit]');
     btn.disabled = true;
     btn.innerHTML = '<span class="spinner-border spinner-border-sm me-2"></span>Submitting…';
-    const resetBtn = () => { btn.disabled = false; btn.innerHTML = '<i class="bi bi-send me-2"></i>Submit to CA'; };
+    const resetBtn = () => { btn.disabled = false; btn.innerHTML = '<i class="bi bi-send me-1"></i>Submit to CA'; };
 
     try {
       const resp = await fetch('/submit', { method: 'POST', body: fd, headers: { Accept: 'application/json' } });
@@ -177,15 +177,12 @@
         e.target.style.display = 'none';
         const s = document.getElementById('submitSuccess');
         s.innerHTML = `
-          <div class="alert alert-success border-0 mb-0">
-            <h6 class="fw-bold mb-2"><i class="bi bi-check-circle-fill me-2"></i>Submitted!</h6>
-            <p class="mb-1 small">CSR for <strong>${esc(data.common_name)}</strong> is pending review.</p>
-            <p class="mb-1 small">Tracking ID: <code class="user-select-all">${esc(data.tracking_id)}</code></p>
-            <p class="mb-3 small">Keep the <strong>.key</strong> file you downloaded: it is needed to use the certificate
-              and to build a .p12 bundle once it's issued. It is not stored anywhere else.</p>
-            <a href="/status?id=${encodeURIComponent(data.tracking_id)}" class="btn btn-sm btn-success">
-              <i class="bi bi-search me-1"></i>Check Status
-            </a>
+          <div class="alert alert-success border-0 mb-0 small d-flex gap-2 align-items-start">
+            <i class="bi bi-check-circle-fill fs-5"></i>
+            <div class="flex-grow-1"><strong>Submitted.</strong> ${esc(data.common_name)} is waiting for review.
+              Keep the <strong>.key</strong> you downloaded: you need it to use the certificate.
+              <div class="mt-2"><a href="/status?id=${encodeURIComponent(data.tracking_id)}" class="btn btn-sm btn-success">
+                <i class="bi bi-card-list me-1"></i>Open in My certificates</a></div></div>
           </div>`;
         s.style.display = '';
       } else {
@@ -212,7 +209,7 @@
     if (hasOrg) document.getElementById('orgDetails').classList.add('show');
     const validity = document.querySelector('#submitToCA select[name="validity_days"]');
     if (validity) validity.value = String(r.validity);
-    const purpose = document.querySelector('#submitToCA textarea[name="purpose"]');
+    const purpose = document.querySelector('#submitToCA [name="purpose"]');
     if (purpose && !purpose.value) purpose.value = r.purpose;
   }
 })();

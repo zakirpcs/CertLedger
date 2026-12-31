@@ -2129,3 +2129,24 @@ body { background: #f8fafc; color: #1e293b; }
 .cl-mtls-errors td:first-child { width: 45%; }
 .cl-mtls-errors td { font-size: .8125rem; }
 .cl-mtls-errors code { font-size: .76rem; overflow-wrap: anywhere; }
+
+/* Generate key & CSR: compact */
+.gen-compact.gen-page { max-width: 1140px; }
+.gen-compact .gen-layout { grid-template-columns: minmax(0, 400px) minmax(0, 1fr); gap: 16px; }
+@media (max-width: 900px) { .gen-compact .gen-layout { grid-template-columns: minmax(0, 1fr); } }
+.gen-compact .gen-form-panel { gap: 0; }
+.gen-compact .card-body { padding: 14px 16px; }
+.gen-compact .gen-field { margin-bottom: 10px; }
+.gen-compact .gen-input { padding: 6px 10px; }
+.gen-compact .san-tag-wrap { min-height: 36px; padding: 3px 6px; }
+.gen-compact .gen-hint { margin-top: 3px; }
+.gen-more { background: none; border: 0; padding: 2px 0; font-size: .8125rem; font-weight: 600; color: var(--ent-accent); display: flex; align-items: center; gap: 6px; }
+.gen-more .gen-chevron { color: inherit; font-size: .7rem; }
+.gen-compact .gen-output-panel { gap: 12px; min-height: 0; }
+.gen-compact .gen-placeholder { min-height: 0; padding: 22px 16px; flex-direction: row; gap: 12px; font-size: .875rem; text-align: left; }
+.gen-compact .gen-placeholder > i { font-size: 1.6rem; color: var(--ent-text-faint); }
+.gen-out-cn { font-size: .95rem; font-weight: 600; color: var(--ent-text); }
+.gen-out-row + .gen-out-row { margin-top: 12px; }
+.gen-out-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 6px; font-size: .875rem; }
+.gen-out-warn { font-size: .8rem; color: #b45309; margin: 0 0 6px; }
+.gen-compact .gen-pem-box { height: 96px; border: 1px solid var(--ent-border); border-radius: 8px; padding: 8px 10px; }
