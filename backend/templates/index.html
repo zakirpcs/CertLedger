@@ -2,95 +2,105 @@
 {% block title %}Home{% endblock %}
 
 {% block content %}
+{% set soft = {'pending': 'warning', 'issued': 'success', 'revoked': 'danger', 'rejected': 'secondary'} %}
+{% set label = {'pending': 'Pending', 'issued': 'Issued', 'revoked': 'Revoked', 'rejected': 'Rejected'} %}
 <div class="row justify-content-center">
-  <div class="col-lg-9">
-
-    <!-- Hero -->
-    <div class="cl-hero text-center mb-5">
-      <div class="cl-hero-icon mb-3">
-        <i class="bi bi-shield-lock-fill"></i>
+  <div class="col-xl-10">
+    <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-3">
+      <div>
+        <h3 class="fw-bold mb-0">Welcome, {{ request.state.user.name }}</h3>
+        <p class="text-muted small mb-0">Request server and mTLS client certificates from your organization's CA.</p>
       </div>
-      <h1 class="fw-bold mb-2">Welcome, {{ request.state.user.name }}</h1>
-      <p class="lead text-muted mb-4">
-        Request server and mTLS client certificates from your organization's CA, and download them once issued.
-      </p>
       {% if ca_ready %}
-        <div class="d-flex justify-content-center gap-3 flex-wrap mb-4">
-          <a href="/generate" class="btn btn-primary btn-lg px-4">
-            <i class="bi bi-cpu me-2"></i>Generate CSR
-          </a>
-          <a href="/status" class="btn btn-outline-secondary btn-lg px-4">
-            <i class="bi bi-card-list me-2"></i>My Certificates
-          </a>
-        </div>
-        <div class="d-flex justify-content-center gap-2 flex-wrap">
-          {% for key, label, color in [('pending', 'Pending', 'warning'), ('issued', 'Issued', 'success'), ('revoked', 'Revoked', 'danger'), ('rejected', 'Rejected', 'secondary')] %}
-          <a href="/status?status={{ key }}" class="badge rounded-pill text-decoration-none border bg-{{ color }}-subtle text-{{ color }}-emphasis border-{{ color }}-subtle px-3 py-2 fw-semibold">
-            {{ counts[key] }} {{ label }}
-          </a>
-          {% endfor %}
-        </div>
-      {% else %}
-        <div class="alert alert-warning d-inline-flex align-items-center gap-2 px-4">
-          <i class="bi bi-exclamation-triangle-fill"></i>
-          <span>CA not yet initialized. <a href="/login?next=/admin/setup" class="alert-link">Administrator setup required</a>.</span>
-        </div>
+      <div class="d-flex gap-2">
+        <a href="/submit" class="btn btn-outline-secondary btn-sm"><i class="bi bi-upload me-1" aria-hidden="true"></i>Upload CSR</a>
+        <a href="/generate" class="btn btn-primary btn-sm"><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>New request</a>
+      </div>
       {% endif %}
     </div>
 
-    <!-- How it works -->
-    <h5 class="text-muted fw-semibold text-uppercase letter-spacing mb-3">How it works</h5>
-    <div class="row g-3 mb-5">
-      <div class="col-md-4">
-        <div class="cl-step-card">
-          <div class="cl-step-num">1</div>
-          <h6 class="fw-bold">Generate a CSR</h6>
-          <p class="text-muted small mb-2">Create a key and Certificate Signing Request (CSR) <a href="/generate">in your browser</a>, or with OpenSSL:</p>
-          <code class="cl-code-hint">openssl req -new -newkey rsa:2048 \<br>&nbsp;&nbsp;-keyout server.key -out server.csr</code>
-        </div>
+    {% if not ca_ready %}
+    <div class="alert alert-warning border-0 shadow-sm py-2 d-flex align-items-center gap-2">
+      <i class="bi bi-exclamation-triangle-fill" aria-hidden="true"></i>
+      <span>The CA isn't set up yet, so no certificates can be requested. <a href="/login?next=/admin/setup" class="alert-link">Administrator setup required</a>.</span>
+    </div>
+    {% else %}
+
+    <div class="row g-2 g-md-3 mb-3">
+      {% for key, icon in [('pending', 'bi-hourglass-split'), ('issued', 'bi-check-circle-fill'), ('revoked', 'bi-x-circle-fill'), ('rejected', 'bi-slash-circle')] %}
+      <div class="col-6 col-md-3">
+        <a href="/status?status={{ key }}" class="cl-stat cl-stat-{{ key }}">
+          <i class="bi {{ icon }}" aria-hidden="true"></i>
+          <span class="cl-stat-value">{{ counts[key] }}</span>
+          <span class="cl-stat-label">{{ label[key] }}</span>
+        </a>
       </div>
-      <div class="col-md-4">
-        <div class="cl-step-card">
-          <div class="cl-step-num">2</div>
-          <h6 class="fw-bold">Submit for Signing</h6>
-          <p class="text-muted small mb-2">Upload your CSR and choose the certificate type. The CA admin will review your request.</p>
-          <a href="/submit" class="btn btn-sm btn-outline-primary mt-1">Go to Submit</a>
-        </div>
-      </div>
-      <div class="col-md-4">
-        <div class="cl-step-card">
-          <div class="cl-step-num">3</div>
-          <h6 class="fw-bold">Download Certificate</h6>
-          <p class="text-muted small mb-2">Once approved, download your certificate, full chain or .p12 from My Certificates.</p>
-          <a href="/status" class="btn btn-sm btn-outline-primary mt-1">My Certificates</a>
-        </div>
-      </div>
+      {% endfor %}
     </div>
 
-    <!-- Trust the CA -->
-    {% if ca_ready %}
-    <div class="cl-info-panel mb-4">
-      <div class="d-flex align-items-start gap-3">
-        <i class="bi bi-patch-check-fill text-primary fs-4 flex-shrink-0 mt-1"></i>
-        <div>
-          <h6 class="fw-bold mb-1">Trust This CA in Your Browser &amp; OS</h6>
-          <p class="text-muted small mb-3">
-            To avoid security warnings, install the root CA certificate into your browser or operating system trust store.
-            We have step-by-step instructions for Chrome, Firefox, Edge, Safari, Windows, macOS, Linux, Docker, Kubernetes, and more.
-          </p>
-          <div class="d-flex gap-2 flex-wrap">
-            <a href="/trust" class="btn btn-sm btn-primary">
-              <i class="bi bi-patch-check me-1"></i>Trust Store Instructions
-            </a>
-            <a href="/ca.crt" class="btn btn-sm btn-outline-secondary">
-              <i class="bi bi-download me-1"></i>Download CA Certificate
-            </a>
+    {% if expiring %}
+    <div class="card shadow-sm border-0 mb-3 cl-attention">
+      {% for r in expiring %}
+      {% set left = (r.expires_at - now_naive).days %}
+      <div class="cl-attention-item {{ 'cl-attention-danger' if left < 7 else 'cl-attention-warning' }}">
+        <i class="bi bi-clock-history" aria-hidden="true"></i>
+        <span><a href="/status?id={{ r.tracking_id }}" class="fw-semibold text-decoration-none">{{ r.common_name }}</a>
+          {% if left < 0 %}expired on {{ r.expires_at.strftime('%Y-%m-%d') }}{% else %}expires in {{ left }} day{{ '' if left == 1 else 's' }}{% endif %}.</span>
+        <a href="/generate?renew={{ r.tracking_id }}" class="btn btn-sm btn-warning py-0"><i class="bi bi-arrow-repeat me-1" aria-hidden="true"></i>Renew</a>
+      </div>
+      {% endfor %}
+    </div>
+    {% endif %}
+
+    <div class="row g-3">
+      <div class="col-lg-8">
+        <div class="card shadow-sm border-0 h-100">
+          <div class="d-flex align-items-center justify-content-between px-3 py-2 border-bottom">
+            <span class="fw-semibold">Recent requests</span>
+            {% if recent %}<a href="/status" class="small text-decoration-none">All my certificates <i class="bi bi-arrow-right" aria-hidden="true"></i></a>{% endif %}
+          </div>
+          {% if recent %}
+          <div class="table-responsive">
+            <table class="table table-sm table-hover mb-0 align-middle cl-dash-table cl-home-table">
+              <tbody>
+                {% for r in recent %}
+                {% set ct = CERT_TYPES.get(r.cert_type or 'both') %}
+                <tr>
+                  <td class="cl-dash-name"><a href="/status?id={{ r.tracking_id }}">{{ r.common_name or 'Certificate request' }}</a></td>
+                  <td class="d-none d-sm-table-cell"><span class="badge cl-type-badge cl-type-{{ r.cert_type or 'both' }}" title="{{ ct.desc }}">{{ ct.label }}</span></td>
+                  <td class="cl-dash-when">{{ r.submitted_at.strftime('%Y-%m-%d') if r.submitted_at else '—' }}</td>
+                  <td class="text-end cl-home-state"><span class="badge cl-dash-status bg-{{ soft.get(r.status, 'secondary') }}-subtle text-{{ soft.get(r.status, 'secondary') }}-emphasis">{{ label.get(r.status, r.status) }}</span></td>
+                </tr>
+                {% endfor %}
+              </tbody>
+            </table>
+          </div>
+          {% else %}
+          <div class="card-body">
+            <p class="small text-muted mb-2">No requests yet. Getting a certificate takes three steps:</p>
+            <ol class="cl-home-steps small mb-0">
+              <li><a href="/generate">Make a key and request</a> in your browser (or upload a CSR you made with OpenSSL).</li>
+              <li>A CA administrator reviews and signs it.</li>
+              <li>Download the certificate, full chain or a .p12 from <a href="/status">My certificates</a>.</li>
+            </ol>
+          </div>
+          {% endif %}
+        </div>
+      </div>
+      <div class="col-lg-4">
+        <div class="card shadow-sm border-0 h-100">
+          <div class="card-body">
+            <div class="fw-semibold mb-1"><i class="bi bi-patch-check text-primary me-1" aria-hidden="true"></i>Trust this CA</div>
+            <p class="small text-muted mb-3">Install the CA certificate on your computer so browsers and tools trust certificates from this CA.</p>
+            <div class="d-flex gap-2 flex-wrap">
+              <a href="/ca.crt" class="btn btn-sm btn-outline-secondary"><i class="bi bi-download me-1" aria-hidden="true"></i>CA certificate</a>
+              <a href="/trust" class="btn btn-sm btn-outline-primary">How to install</a>
+            </div>
           </div>
         </div>
       </div>
     </div>
     {% endif %}
-
   </div>
 </div>
 {% endblock %}

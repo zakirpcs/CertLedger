@@ -350,7 +350,14 @@ async def home(request: Request, db: Session = Depends(get_db)):
     counts = dict.fromkeys(("pending", "issued", "revoked", "rejected"), 0)
     for (status,) in db.query(CertificateRequest.status).filter(CertificateRequest.user_id == user.id):
         counts[status] = counts.get(status, 0) + 1
-    return templates.TemplateResponse("index.html", {"request": request, "ca_ready": ca_exists(), "counts": counts})
+    mine = db.query(CertificateRequest).filter(CertificateRequest.user_id == user.id)
+    now = datetime.datetime.utcnow()
+    recent = mine.order_by(CertificateRequest.submitted_at.desc()).limit(5).all()
+    expiring = (mine.filter(CertificateRequest.status == CertStatus.ISSUED,
+                            CertificateRequest.expires_at < now + datetime.timedelta(days=30))
+                .order_by(CertificateRequest.expires_at).all())
+    return templates.TemplateResponse("index.html", {"request": request, "ca_ready": ca_exists(), "counts": counts,
+                                                     "recent": recent, "expiring": expiring, "now_naive": now})
 
 
 @router.get("/generate", response_class=HTMLResponse)

@@ -2080,3 +2080,11 @@ body { background: #f8fafc; color: #1e293b; }
   .cl-my-table .cl-cert-expires { grid-column: 1 / 3; grid-row: 3; text-align: left; }
   .cl-my-table .cl-my-noexp     { display: none !important; }
 }
+
+/* Portal home */
+.cl-home-steps { padding-left: 1.2rem; display: grid; gap: .35rem; }
+@media (max-width: 575.98px) {
+  .cl-home-table .cl-dash-name  { grid-column: 1; grid-row: 1; }
+  .cl-home-table .cl-home-state { grid-column: 2; grid-row: 1; }
+  .cl-home-table .cl-dash-when  { grid-column: 1 / 3; grid-row: 2; }
+}
