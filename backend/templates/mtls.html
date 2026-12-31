@@ -4,181 +4,178 @@
 {% block breadcrumb %}<li class="breadcrumb-item"><a href="/guide">User guide</a></li><li class="breadcrumb-item active">mTLS guide</li>{% endblock %}
 
 {% block content %}
+{% macro tab(id, icon, label, first=false) -%}
+<li class="nav-item" role="presentation"><button class="nav-link{{ ' active' if first }}" id="t-{{ id }}" role="tab" data-bs-toggle="tab" data-bs-target="#tab-{{ id }}"
+  aria-controls="tab-{{ id }}" aria-selected="{{ 'true' if first else 'false' }}"><i class="bi bi-{{ icon }} me-1" aria-hidden="true"></i>{{ label }}</button></li>
+{%- endmacro %}
+{% macro pill(group, id, label, first=false) -%}
+<li class="nav-item" role="presentation"><button class="nav-link{{ ' active' if first }}" id="p-{{ group }}-{{ id }}" role="tab" data-bs-toggle="pill" data-bs-target="#{{ group }}-{{ id }}"
+  aria-controls="{{ group }}-{{ id }}" aria-selected="{{ 'true' if first else 'false' }}">{{ label }}</button></li>
+{%- endmacro %}
 <div class="row justify-content-center">
-  <div class="col-lg-9">
-
-    <div class="mb-4">
-      <h2 class="fw-bold mb-1"><i class="bi bi-shield-lock-fill text-primary me-2"></i>Mutual TLS (mTLS)</h2>
-      <p class="text-muted mb-3">
-        With mTLS both sides present a certificate: the server proves it is the real server, and the client proves who it is.
-        CertLedger issues both kinds, and the server trusts clients because their certificates are signed by this CA.
-      </p>
+  <div class="col-xl-10">
+    <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-3">
+      <div>
+        <h3 class="fw-bold mb-0"><i class="bi bi-shield-lock-fill text-primary me-2" aria-hidden="true"></i>mTLS guide</h3>
+        <p class="text-muted small mb-0">With mutual TLS both sides show a certificate: the server proves it's the real server, the client proves who it is.</p>
+      </div>
       {% if ca_ready %}
       <div class="d-flex flex-wrap gap-2">
-        <a href="/ca.crt" class="btn btn-primary"><i class="bi bi-download me-2"></i>CA Certificate</a>
-        <a href="/crl.pem" class="btn btn-outline-secondary"><i class="bi bi-file-earmark-x me-1"></i>CRL (PEM)</a>
-        <a href="/crl.der" class="btn btn-outline-secondary"><i class="bi bi-file-earmark-x me-1"></i>CRL (DER)</a>
-        <a href="/generate" class="btn btn-outline-primary"><i class="bi bi-cpu me-1"></i>Request a certificate</a>
-      </div>
-      {% else %}
-      <div class="alert alert-warning border-0 d-inline-flex align-items-center gap-2 px-3 py-2">
-        <i class="bi bi-exclamation-triangle-fill"></i>CA not yet initialized.
+        <a href="/ca.crt" class="btn btn-primary btn-sm"><i class="bi bi-download me-1" aria-hidden="true"></i>CA certificate</a>
+        <div class="btn-group btn-group-sm" role="group" aria-label="Revocation list">
+          <a href="/crl.pem" class="btn btn-sm btn-outline-secondary"><i class="bi bi-file-earmark-x me-1" aria-hidden="true"></i>CRL .pem</a>
+          <a href="/crl.der" class="btn btn-sm btn-outline-secondary" aria-label="CRL .der">.der</a>
+        </div>
       </div>
       {% endif %}
     </div>
 
-    <div class="card shadow-sm border-0 mb-4">
-      <div class="card-body">
-        <h5 class="fw-semibold mb-3">How it fits together</h5>
-        <ol class="mb-0">
-          <li class="mb-2"><strong>Server certificate</strong>: request one of type <em>Server</em> (or <em>Server + Client</em>) with the
-            server's DNS names and IPs. Install it with its key on the server.</li>
-          <li class="mb-2"><strong>Client certificates</strong>: each person, device or service gets one of type <em>Client</em>.
-            Its Common Name (and email/URI SAN, if any) is the identity the server sees.</li>
-          <li class="mb-2"><strong>Trust</strong>: the server is configured to require client certificates signed by this CA
-            (<code>ca.crt</code>); clients trust the server through the same <code>ca.crt</code>.</li>
-          <li><strong>Revocation</strong>: when a client certificate is revoked here, it appears on the CRL. Servers that load the CRL
-            refuse it at the next refresh.
-            {% if CRL_URL %}Certificates point to it at <code>{{ CRL_URL }}</code>.{% endif %}</li>
-        </ol>
-      </div>
+    {% if not ca_ready %}
+    <div class="alert alert-warning border-0 py-2 small"><i class="bi bi-exclamation-triangle-fill me-2" aria-hidden="true"></i>The CA isn't set up yet.</div>
+    {% endif %}
+
+    <div class="cl-mtls-flow mb-3">
+      <div><i class="bi bi-hdd-network" aria-hidden="true"></i><span><strong>Server</strong>: one certificate of type <em>Server</em> with its DNS names and IPs, installed with its key.</span></div>
+      <div><i class="bi bi-person-badge" aria-hidden="true"></i><span><strong>Clients</strong>: each person, device or service gets its own <em>Client</em> certificate; its Common Name is the identity.</span></div>
+      <div><i class="bi bi-patch-check" aria-hidden="true"></i><span><strong>Trust</strong>: both sides trust <code>ca.crt</code>; the server requires client certificates signed by it.</span></div>
+      <div><i class="bi bi-x-octagon" aria-hidden="true"></i><span><strong>Revoke</strong> a client here and servers that load the CRL refuse it at their next refresh.</span></div>
     </div>
 
-    <ul class="nav nav-tabs mb-0" role="tablist">
-      <li class="nav-item" role="presentation"><button class="nav-link active" role="tab" data-bs-toggle="tab" data-bs-target="#tab-server" aria-selected="true"><i class="bi bi-hdd-network me-1"></i>Server side</button></li>
-      <li class="nav-item" role="presentation"><button class="nav-link" role="tab" data-bs-toggle="tab" data-bs-target="#tab-client" aria-selected="false"><i class="bi bi-person-badge me-1"></i>Client side</button></li>
-      <li class="nav-item" role="presentation"><button class="nav-link" role="tab" data-bs-toggle="tab" data-bs-target="#tab-crl" aria-selected="false"><i class="bi bi-arrow-repeat me-1"></i>Revocation</button></li>
-      <li class="nav-item" role="presentation"><button class="nav-link" role="tab" data-bs-toggle="tab" data-bs-target="#tab-test" aria-selected="false"><i class="bi bi-bug me-1"></i>Test &amp; troubleshoot</button></li>
-    </ul>
+    <div class="card shadow-sm border-0">
+      <ul class="nav nav-tabs cl-trust-tabs px-2 pt-2" role="tablist">
+        {{ tab('server', 'hdd-network', 'Server side', true) }}
+        {{ tab('client', 'person-badge', 'Client side') }}
+        {{ tab('crl', 'arrow-repeat', 'Revocation') }}
+        {{ tab('test', 'bug', 'Test & troubleshoot') }}
+      </ul>
+      <div class="tab-content card-body cl-trust-body">
 
-    <div class="tab-content trust-tab-content border border-top-0 rounded-bottom p-4">
-
-      <!-- ======== SERVER ======== -->
-      <div class="tab-pane fade show active" id="tab-server">
-        <h6 class="fw-semibold">nginx</h6>
-        <pre class="cl-code-block">server {
+        <div class="tab-pane fade show active" id="tab-server" role="tabpanel" aria-labelledby="t-server">
+          <p class="cl-trust-lead">Give the server its <strong>full chain</strong> and <strong>.key</strong>, require client certificates signed by <code>ca.crt</code>, and load the CRL.</p>
+          <ul class="nav nav-pills cl-mtls-pills mb-2" role="tablist">
+            {{ pill('srv', 'nginx', 'nginx', true) }}{{ pill('srv', 'apache', 'Apache') }}{{ pill('srv', 'haproxy', 'HAProxy') }}{{ pill('srv', 'k8s', 'Kubernetes ingress') }}{{ pill('srv', 'py', 'Python') }}
+          </ul>
+          <div class="tab-content">
+            <div class="tab-pane fade show active" id="srv-nginx" role="tabpanel" aria-labelledby="p-srv-nginx"><pre class="cl-code-block">server {
     listen 443 ssl;
     server_name api.example.com;
-
-    ssl_certificate     /etc/nginx/mtls/server.fullchain.pem;   # "Full Chain" download
-    ssl_certificate_key /etc/nginx/mtls/server.key;
-
+    ssl_certificate        /etc/nginx/mtls/server.fullchain.pem;  # "Full chain" download
+    ssl_certificate_key    /etc/nginx/mtls/server.key;
     ssl_client_certificate /etc/nginx/mtls/ca.crt;   # trust clients signed by this CA
     ssl_verify_client      on;                       # "optional" to allow both
-    ssl_verify_depth       2;
-    ssl_crl                /etc/nginx/mtls/crl.pem;  # refuse revoked clients (see Revocation)
+    ssl_crl                /etc/nginx/mtls/crl.pem;  # refuse revoked clients
 
     location / {
-        # Pass the client identity to the application
-        proxy_set_header X-Client-Verify $ssl_client_verify;
+        proxy_set_header X-Client-Verify $ssl_client_verify;   # pass the identity on
         proxy_set_header X-Client-DN     $ssl_client_s_dn;
-        proxy_set_header X-Client-Serial $ssl_client_serial;
         proxy_pass http://app:8080;
     }
-}</pre>
+}</pre></div>
+            <div class="tab-pane fade" id="srv-apache" role="tabpanel" aria-labelledby="p-srv-apache"><pre class="cl-code-block">SSLCertificateFile     /etc/httpd/mtls/server.fullchain.pem
+SSLCertificateKeyFile  /etc/httpd/mtls/server.key
+SSLCACertificateFile   /etc/httpd/mtls/ca.crt
+SSLCARevocationFile    /etc/httpd/mtls/crl.pem
+SSLCARevocationCheck   chain
+SSLVerifyClient        require
+SSLVerifyDepth         2</pre></div>
+            <div class="tab-pane fade" id="srv-haproxy" role="tabpanel" aria-labelledby="p-srv-haproxy"><pre class="cl-code-block"># server.pem = full chain followed by the private key
+bind :443 ssl crt /etc/haproxy/mtls/server.pem \
+    ca-file /etc/haproxy/mtls/ca.crt crl-file /etc/haproxy/mtls/crl.pem verify required
+http-request set-header X-Client-DN %{+Q}[ssl_c_s_dn]</pre></div>
+            <div class="tab-pane fade" id="srv-k8s" role="tabpanel" aria-labelledby="p-srv-k8s"><pre class="cl-code-block">kubectl create secret generic mtls-ca -n my-app \
+  --from-file=ca.crt=ca.crt --from-file=ca.crl=crl.pem
 
-        <h6 class="fw-semibold mt-4">Apache httpd</h6>
-        <pre class="cl-code-block">SSLCertificateFile      /etc/httpd/mtls/server.fullchain.pem
-SSLCertificateKeyFile   /etc/httpd/mtls/server.key
-SSLCACertificateFile    /etc/httpd/mtls/ca.crt
-SSLCARevocationFile     /etc/httpd/mtls/crl.pem
-SSLCARevocationCheck    chain
-SSLVerifyClient         require
-SSLVerifyDepth          2</pre>
-
-        <h6 class="fw-semibold mt-4">HAProxy</h6>
-        <pre class="cl-code-block"># server.pem = Full Chain followed by the private key
-bind :443 ssl crt /etc/haproxy/mtls/server.pem ca-file /etc/haproxy/mtls/ca.crt crl-file /etc/haproxy/mtls/crl.pem verify required
-http-request set-header X-Client-DN %{+Q}[ssl_c_s_dn]</pre>
-
-        <h6 class="fw-semibold mt-4">Kubernetes (ingress-nginx)</h6>
-        <pre class="cl-code-block">kubectl create secret generic mtls-ca --from-file=ca.crt=ca.crt --from-file=ca.crl=crl.pem -n my-app
-
-# On the Ingress:
+# on the Ingress
 metadata:
   annotations:
     nginx.ingress.kubernetes.io/auth-tls-secret: "my-app/mtls-ca"
     nginx.ingress.kubernetes.io/auth-tls-verify-client: "on"
-    nginx.ingress.kubernetes.io/auth-tls-pass-certificate-to-upstream: "true"</pre>
-
-        <h6 class="fw-semibold mt-4">In your own application (Python)</h6>
-        <pre class="cl-code-block">import ssl
+    nginx.ingress.kubernetes.io/auth-tls-pass-certificate-to-upstream: "true"</pre></div>
+            <div class="tab-pane fade" id="srv-py" role="tabpanel" aria-labelledby="p-srv-py"><pre class="cl-code-block">import ssl
 ctx = ssl.create_default_context(ssl.Purpose.CLIENT_AUTH, cafile="ca.crt")
 ctx.load_cert_chain("server.fullchain.pem", "server.key")
 ctx.verify_mode = ssl.CERT_REQUIRED
 ctx.load_verify_locations("crl.pem")
-ctx.verify_flags |= ssl.VERIFY_CRL_CHECK_LEAF</pre>
-      </div>
+ctx.verify_flags |= ssl.VERIFY_CRL_CHECK_LEAF</pre></div>
+          </div>
+        </div>
 
-      <!-- ======== CLIENT ======== -->
-      <div class="tab-pane fade" id="tab-client">
-        <p class="small text-muted">A client needs its certificate, its private key and the CA certificate (to check the server).
-          The <strong>.p12</strong> bundle from the status page holds all three.</p>
-
-        <h6 class="fw-semibold">curl</h6>
-        <pre class="cl-code-block">curl --cert client.crt --key client.key --cacert ca.crt https://api.example.com/
-# or with the .p12 bundle:
-curl --cert-type P12 --cert client.p12:PASSWORD --cacert ca.crt https://api.example.com/</pre>
-
-        <h6 class="fw-semibold mt-4">Browsers (people)</h6>
-        <ul class="small">
-          <li><strong>Windows (Chrome, Edge)</strong>: double-click the <code>.p12</code>, Current User, enter the password. The browser offers it when a site asks.</li>
-          <li><strong>macOS (Safari, Chrome)</strong>: double-click the <code>.p12</code> to add it to the login keychain.</li>
-          <li><strong>Firefox</strong>: Settings → Privacy &amp; Security → View Certificates → Your Certificates → Import.</li>
-          <li>Also install <code>ca.crt</code> as trusted (see the <a href="/trust">Trust Store</a> guide) so the server is trusted.</li>
-        </ul>
-
-        <h6 class="fw-semibold mt-4">Python requests</h6>
-        <pre class="cl-code-block">import requests
-r = requests.get("https://api.example.com/", cert=("client.crt", "client.key"), verify="ca.crt")</pre>
-
-        <h6 class="fw-semibold mt-4">Node.js</h6>
-        <pre class="cl-code-block">const https = require("https"), fs = require("fs");
+        <div class="tab-pane fade" id="tab-client" role="tabpanel" aria-labelledby="t-client">
+          <p class="cl-trust-lead">A client needs its certificate, its key and <code>ca.crt</code>. The <strong>.p12</strong> from My certificates holds all three.</p>
+          <ul class="nav nav-pills cl-mtls-pills mb-2" role="tablist">
+            {{ pill('cli', 'curl', 'curl', true) }}{{ pill('cli', 'browser', 'Browsers') }}{{ pill('cli', 'py', 'Python') }}{{ pill('cli', 'node', 'Node.js') }}{{ pill('cli', 'java', 'Java') }}
+          </ul>
+          <div class="tab-content">
+            <div class="tab-pane fade show active" id="cli-curl" role="tabpanel" aria-labelledby="p-cli-curl"><pre class="cl-code-block">curl --cert client.crt --key client.key --cacert ca.crt https://api.example.com/
+# or with the .p12
+curl --cert-type P12 --cert client.p12:PASSWORD --cacert ca.crt https://api.example.com/</pre></div>
+            <div class="tab-pane fade" id="cli-browser" role="tabpanel" aria-labelledby="p-cli-browser">
+              <ul class="trust-steps">
+                <li><strong>Windows</strong> (Chrome, Edge): double-click the <code>.p12</code> → Current User → enter the password. The browser offers it when a site asks.</li>
+                <li><strong>macOS</strong> (Safari, Chrome): double-click the <code>.p12</code> to add it to the login keychain.</li>
+                <li><strong>Firefox</strong>: Settings → Privacy &amp; Security → View Certificates → Your Certificates → Import.</li>
+                <li>Also trust <code>ca.crt</code> (<a href="/trust">trust store guide</a>) so the browser trusts the server.</li>
+              </ul>
+            </div>
+            <div class="tab-pane fade" id="cli-py" role="tabpanel" aria-labelledby="p-cli-py"><pre class="cl-code-block">import requests
+r = requests.get("https://api.example.com/", cert=("client.crt", "client.key"), verify="ca.crt")</pre></div>
+            <div class="tab-pane fade" id="cli-node" role="tabpanel" aria-labelledby="p-cli-node"><pre class="cl-code-block">const https = require("https"), fs = require("fs");
 https.get("https://api.example.com/", {
   cert: fs.readFileSync("client.crt"), key: fs.readFileSync("client.key"), ca: fs.readFileSync("ca.crt"),
-}, (res) => console.log(res.statusCode));</pre>
-
-        <h6 class="fw-semibold mt-4">Java</h6>
-        <pre class="cl-code-block">java -Djavax.net.ssl.keyStore=client.p12 -Djavax.net.ssl.keyStoreType=PKCS12 \
+}, (res) => console.log(res.statusCode));</pre></div>
+            <div class="tab-pane fade" id="cli-java" role="tabpanel" aria-labelledby="p-cli-java"><pre class="cl-code-block">keytool -importcert -noprompt -file ca.crt -alias certledger -keystore truststore.p12 \
+  -storetype PKCS12 -storepass changeit
+java -Djavax.net.ssl.keyStore=client.p12 -Djavax.net.ssl.keyStoreType=PKCS12 \
      -Djavax.net.ssl.keyStorePassword=PASSWORD \
-     -Djavax.net.ssl.trustStore=truststore.p12 -jar app.jar
-# truststore: keytool -importcert -file ca.crt -alias certledger -keystore truststore.p12 -storetype PKCS12</pre>
-      </div>
+     -Djavax.net.ssl.trustStore=truststore.p12 -Djavax.net.ssl.trustStorePassword=changeit -jar app.jar</pre></div>
+          </div>
+        </div>
 
-      <!-- ======== CRL ======== -->
-      <div class="tab-pane fade" id="tab-crl">
-        <p class="small">The CRL lists every revoked certificate and is valid for 7 days. Servers read it from a file, so fetch it
-          regularly (hourly is a good default) and reload the server. A revoked client is refused from the next refresh.</p>
-        <pre class="cl-code-block"># /etc/cron.hourly/certledger-crl
+        <div class="tab-pane fade" id="tab-crl" role="tabpanel" aria-labelledby="t-crl">
+          <p class="cl-trust-lead">The CRL lists every revoked certificate and is valid for 7 days. Servers read it from a file, so fetch it
+            regularly (hourly is a good default) and reload.</p>
+          <pre class="cl-code-block"># /etc/cron.hourly/certledger-crl
 curl -fsS --cacert /etc/nginx/mtls/ca.crt -o /etc/nginx/mtls/crl.pem.new <span class="cl-origin">https://certledger</span>/crl.pem \
   &amp;&amp; mv /etc/nginx/mtls/crl.pem.new /etc/nginx/mtls/crl.pem \
   &amp;&amp; nginx -s reload</pre>
-        <p class="small mb-0">If a server's copy is older than 7 days, OpenSSL-based servers reject every client with
-          <code>CRL has expired</code>: keep the refresh running.
-          {% if CRL_URL %}Certificates also carry the CRL address <code>{{ CRL_URL }}</code>, which Windows and some
-          clients fetch by themselves.{% endif %}</p>
-      </div>
+          <p class="small text-muted mb-0 mt-2">A copy older than 7 days makes OpenSSL-based servers reject <em>every</em> client with
+            <code>CRL has expired</code>.{% if CRL_URL %} Certificates also carry the CRL address <code>{{ CRL_URL }}</code>, which Windows
+            and some clients fetch themselves.{% endif %}</p>
+        </div>
 
-      <!-- ======== TEST ======== -->
-      <div class="tab-pane fade" id="tab-test">
-        <pre class="cl-code-block"># Check a certificate's type (look for "TLS Web Client Authentication")
-openssl x509 -in client.crt -noout -subject -ext extendedKeyUsage,subjectAltName
+        <div class="tab-pane fade" id="tab-test" role="tabpanel" aria-labelledby="t-test">
+          <div class="row g-3">
+            <div class="col-xl-6">
+              <div class="cl-trust-h">Check</div>
+              <pre class="cl-code-block"># type: look for "TLS Web Client Authentication"
+openssl x509 -in client.crt -noout -subject \
+  -ext extendedKeyUsage,subjectAltName
 
-# Check it was signed by this CA and is not revoked
-openssl verify -CAfile ca.crt -crl_check -CRLfile crl.pem client.crt
+# signed by this CA and not revoked
+openssl verify -CAfile ca.crt -crl_check \
+  -CRLfile crl.pem client.crt
 
-# Handshake test: shows whether the server asked for and accepted the client certificate
-openssl s_client -connect api.example.com:443 -cert client.crt -key client.key -CAfile ca.crt</pre>
-        <table class="table table-sm small mb-0">
-          <thead><tr><th>Error</th><th>Usual cause</th></tr></thead>
-          <tbody>
-            <tr><td><code>400 No required SSL certificate was sent</code></td><td>The client didn't present a certificate (wrong path, or the browser has no .p12 imported).</td></tr>
-            <tr><td><code>unsupported certificate purpose</code></td><td>A <em>Server</em> certificate used as a client, or the reverse: issue the right type.</td></tr>
-            <tr><td><code>certificate revoked</code></td><td>The certificate was revoked here and the server has the new CRL.</td></tr>
-            <tr><td><code>CRL has expired</code></td><td>The server's CRL copy is older than 7 days: refresh it.</td></tr>
-            <tr><td><code>unable to get local issuer certificate</code></td><td>The server's <code>ca.crt</code> isn't this CA's.</td></tr>
-          </tbody>
-        </table>
+# handshake: did the server ask for and accept it?
+openssl s_client -connect api.example.com:443 \
+  -cert client.crt -key client.key -CAfile ca.crt</pre>
+            </div>
+            <div class="col-xl-6">
+              <div class="cl-trust-h">Common errors</div>
+              <div class="cl-trust-table">
+                <table class="table table-sm align-middle mb-0 cl-mtls-errors">
+                  <tbody>
+                    <tr><td><code>No required SSL certificate was sent</code></td><td>The client sent no certificate: wrong path, or no .p12 in the browser.</td></tr>
+                    <tr><td><code>unsupported certificate purpose</code></td><td>A Server certificate used as a client, or the reverse: issue the right type.</td></tr>
+                    <tr><td><code>certificate revoked</code></td><td>Revoked here, and the server has the new CRL.</td></tr>
+                    <tr><td><code>CRL has expired</code></td><td>The server's CRL is older than 7 days: refresh it.</td></tr>
+                    <tr><td><code>unable to get local issuer certificate</code></td><td>The server's <code>ca.crt</code> isn't this CA's.</td></tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </div>
+
       </div>
     </div>
   </div>

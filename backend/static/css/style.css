@@ -2116,3 +2116,16 @@ body { background: #f8fafc; color: #1e293b; }
   .ent-app .table.cl-guide-table > tbody > tr > td:first-child { font-weight: 600; padding-top: .5rem; }
   .ent-app .table.cl-guide-table > tbody > tr > td:last-child { padding-bottom: .5rem; border-bottom: 1px solid var(--ent-border); }
 }
+
+/* mTLS guide */
+.cl-mtls-flow { display: grid; gap: .5rem; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); }
+.cl-mtls-flow > div { display: flex; gap: .55rem; align-items: flex-start; background: var(--ent-surface); border: 1px solid var(--ent-border);
+  border-radius: 10px; padding: .6rem .75rem; font-size: .8125rem; line-height: 1.45; color: var(--ent-text-muted); }
+.cl-mtls-flow > div > i { color: var(--ent-accent); font-size: 1rem; margin-top: 1px; }
+.cl-mtls-flow strong { color: var(--ent-text); }
+.cl-mtls-pills { gap: .25rem; flex-wrap: wrap; }
+.cl-mtls-pills .nav-link { padding: .2rem .65rem; font-size: .8rem; font-weight: 600; border: 1px solid var(--ent-border); color: var(--ent-text-muted); }
+.cl-mtls-pills .nav-link.active { background: var(--ent-accent-soft); color: var(--ent-accent); border-color: #c7d2fe; }
+.cl-mtls-errors td:first-child { width: 45%; }
+.cl-mtls-errors td { font-size: .8125rem; }
+.cl-mtls-errors code { font-size: .76rem; overflow-wrap: anywhere; }
