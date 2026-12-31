@@ -12,10 +12,10 @@
 {% set ns = namespace(qs='') %}
 {% for k, v in {'status': status, 'q': q, 'page': page if page > 1 else ''}.items() if v %}{% set ns.qs = ns.qs ~ ('&' if ns.qs else '?') ~ k ~ '=' ~ (v | string | urlencode) %}{% endfor %}
 {% set keep = ns.qs %}
-<div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-3">
-  <div class="d-flex align-items-baseline flex-wrap gap-2">
+<div class="d-flex align-items-center justify-content-between gap-2 mb-2 cl-act-title cl-users-title">
+  <div class="d-flex align-items-baseline flex-wrap column-gap-2 min-w-0">
     <h3 class="fw-bold mb-0"><i class="bi bi-people-fill text-primary me-2" aria-hidden="true"></i>Users</h3>
-    <span class="text-muted small">{{ total }} account{{ '' if total == 1 else 's' }} · everyone who can sign in to CertLedger</span>
+    <span class="text-muted small">{{ total }} account{{ '' if total == 1 else 's' }}<span class="d-none d-md-inline"> · everyone who can sign in to CertLedger</span></span>
   </div>
   <button type="button" class="btn btn-primary btn-sm" data-bs-toggle="modal" data-bs-target="#addUserModal"><i class="bi bi-person-plus me-1" aria-hidden="true"></i>Add user</button>
 </div>
@@ -56,13 +56,13 @@
 {% endif %}
 
 <div class="card shadow-sm border-0">
-  <form method="get" action="/admin/users" class="d-flex flex-wrap align-items-center gap-2 p-2 p-md-3 border-bottom" role="search">
+  <form method="get" action="/admin/users" class="d-flex flex-wrap align-items-center gap-2 p-2 border-bottom cl-users-filters" role="search">
     <div class="cl-search-input flex-grow-1 cl-cert-search">
       <i class="bi bi-search" aria-hidden="true"></i>
       <input type="search" class="form-control form-control-sm" name="q" value="{{ q }}" placeholder="Name, username, email or department" aria-label="Search users">
     </div>
     {% if status %}<input type="hidden" name="status" value="{{ status }}">{% endif %}
-    <div class="d-flex gap-1 flex-wrap" role="group" aria-label="Filter by status">
+    <div class="d-flex gap-1 cl-user-filters" role="group" aria-label="Filter by status">
       {% for key, label in [('', 'All'), ('admins', 'Admins'), ('active', 'Active'), ('invited', 'Invited'), ('disabled', 'Disabled')] %}
       {% set n = total if not key else tally[key] %}
       <a href="/admin/users?{{ 'status=' ~ key if key else '' }}{{ ('&' if key else '') ~ 'q=' ~ q|urlencode if q else '' }}"
@@ -97,6 +97,7 @@
           <td class="cl-cert-name cl-user-name"{% if u.department %} title="{{ u.department }}"{% endif %}>
             <a href="/admin/users/{{ u.id }}/edit" class="cl-edit-user" data-user="{{ {'id': u.id, 'name': u.name, 'username': u.username, 'email': u.email or '', 'department': u.department or '', 'role': u.role, 'self': mine} | tojson | forceescape }}">{{ u.name }}</a>{% if mine %} <span class="text-muted small">(you)</span>{% endif %}
             <span class="cl-user-login">{{ u.username }}</span>
+            {% if u.is_admin %}<i class="bi bi-shield-check text-primary cl-user-admin-mark" title="Administrator" aria-hidden="true"></i>{% endif %}
           </td>
           <td class="cl-user-email">{{ u.email or '—' }}</td>
           <td class="cl-user-role">{% if u.is_admin %}<span class="badge cl-role-admin"><i class="bi bi-shield-check me-1" aria-hidden="true"></i>Admin</span>{% else %}<span class="small text-muted">User</span>{% endif %}</td>
