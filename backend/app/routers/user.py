@@ -195,8 +195,11 @@ async def change_password(request: Request, current_password: str = Form(...), n
     user = require_user(request, db, allow_password_change_pending=True)
     set_admin_menu(request, db)
     ip = _client_ip(request)
+    as_json = "application/json" in request.headers.get("accept", "")      # the Change password dialog
 
     def fail(msg, code=400):
+        if as_json:
+            return JSONResponse({"error": msg}, status_code=code)
         return templates.TemplateResponse("account_password.html", {"request": request, "user": user, "error": msg, "done": False},
                                           status_code=code)
     if login_blocked(ip, user.username):
@@ -219,7 +222,10 @@ async def change_password(request: Request, current_password: str = Form(...), n
     user.session_epoch += 1          # signs out every other session of this user
     db.commit()
     audit.record(db, "auth.password_changed", "Changed their password", request=request, target=user.username)
-    response = templates.TemplateResponse("account_password.html", {"request": request, "user": user, "error": None, "done": True})
+    if as_json:
+        response = JSONResponse({"ok": True})
+    else:
+        response = templates.TemplateResponse("account_password.html", {"request": request, "user": user, "error": None, "done": True})
     _set_user_cookie(response, user)  # ...but keeps this one
     return response
 
