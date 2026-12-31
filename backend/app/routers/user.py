@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session
 
 from ..database import get_db
 from ..models import CertificateRequest, CertStatus, User
-from ..ca_ops import parse_csr, ca_exists, check_cert_type, generate_crl, certificate_file, CA_CERT_PATH, DEFAULT_CERT_TYPE
+from ..ca_ops import parse_csr, ca_exists, get_ca_info, check_cert_type, generate_crl, certificate_file, CA_CERT_PATH, DEFAULT_CERT_TYPE
 from ..ca_ops import CRL_URL as CRL_URL_PUBLIC
 from ..auth import (USER_COOKIE, LEGACY_ADMIN_COOKIE, SESSION_MAX_AGE, create_user_token, verify_password,
                     hash_password, password_problem, DUMMY_PASSWORD_HASH, MFA_COOKIE, MFA_MAX_AGE,
@@ -532,7 +532,9 @@ async def user_guide(request: Request, db: Session = Depends(get_db)):
 @router.get("/trust", response_class=HTMLResponse)
 async def trust_page(request: Request, db: Session = Depends(get_db)):
     _guide_access(request, db)
-    return templates.TemplateResponse("trust.html", {"request": request, "ca_ready": ca_exists()})
+    ca = get_ca_info() if ca_exists() else None
+    return templates.TemplateResponse("trust.html", {"request": request, "ca_ready": bool(ca),
+                                                     "ca_name": ca["common_name"] if ca else "", "ca_sha256": ca["sha256"] if ca else ""})
 
 
 @router.get("/mtls", response_class=HTMLResponse)
