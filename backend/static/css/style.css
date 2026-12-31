@@ -2203,3 +2203,15 @@ body { background: #f8fafc; color: #1e293b; }
   .cl-user-admin-mark { display: inline; }
 }
 @media (max-width: 575.98px) { .cl-user-filters { gap: 3px !important; } .cl-user-filters .cl-user-filter { padding: .15rem .4rem; font-size: .78rem; } .cl-user-filter-n { margin-left: .1rem; } }
+
+/* ── My Certificates, tighter: issued rows show the expiry date in place of the request date on phones (3 → 2 lines) ── */
+@media (max-width: 991.98px) {
+  .cl-my-table tr.cl-my-dated .cl-cert-who { display: none !important; }
+  .cl-my-table tr.cl-my-dated .cl-cert-expires { grid-column: 2; grid-row: 2; }
+  .cl-my-table .cl-cert-act { grid-row: 2; }
+  .cl-my-table .cl-cert-who { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+}
+@media (max-width: 991.98px) { .cl-user-filters { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; max-width: 100%; } .cl-user-filters .btn { flex: none; } }
+.cl-minw0 { min-width: 0; }
+.cl-my-title h3 { font-size: 1.35rem; }
+@media (max-width: 991.98px) { .ent-app .table.cl-my-table > tbody > tr { grid-template-columns: auto minmax(0, 1fr) auto; } }

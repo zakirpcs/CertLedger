@@ -6,12 +6,12 @@
 {% set soft = {'pending': 'warning', 'issued': 'success', 'revoked': 'danger', 'rejected': 'secondary'} %}
 {% set label = {'pending': 'Pending', 'issued': 'Issued', 'revoked': 'Revoked', 'rejected': 'Rejected'} %}
 <div class="row justify-content-center">
-  <div class="col-xl-10">
+  <div class="col-xl-10 cl-minw0">
 
   {% if not cert_req %}
     {% set total = tally.values() | sum %}
-    <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-3">
-      <div class="d-flex align-items-baseline flex-wrap gap-2">
+    <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-2 cl-my-title">
+      <div class="d-flex align-items-baseline flex-wrap column-gap-2">
         <h3 class="fw-bold mb-0"><i class="bi bi-card-list text-primary me-2" aria-hidden="true"></i>My certificates</h3>
         <span class="text-muted small">{{ total }} request{{ '' if total == 1 else 's' }}</span>
       </div>
@@ -27,7 +27,7 @@
 
     <div class="card shadow-sm border-0">
       {% if total %}
-      <div class="d-flex gap-1 flex-wrap p-2 p-md-3 border-bottom" role="group" aria-label="Filter by status">
+      <div class="d-flex gap-1 p-2 border-bottom cl-user-filters" role="group" aria-label="Filter by status">
         {% for key, text in [('', 'All'), ('pending', 'Pending'), ('issued', 'Issued'), ('revoked', 'Revoked'), ('rejected', 'Rejected')] %}
         {% set n = total if not key else tally.get(key, 0) %}
         <a href="/status{{ '?status=' ~ key if key else '' }}"
@@ -48,7 +48,7 @@
             {% set ct = CERT_TYPES.get(r.cert_type or 'both') %}
             {% set left = (r.expires_at - now_naive).days if r.expires_at else none %}
             {% set soon = r.status == 'issued' and left is not none and left < 30 %}
-            <tr>
+            <tr{% if r.status == 'issued' and r.expires_at %} class="cl-my-dated"{% endif %}>
               <td class="cl-cert-name"><a href="/status?id={{ r.tracking_id }}">{{ r.common_name or 'Certificate request' }}</a></td>
               <td class="cl-cert-type"><span class="badge cl-type-badge cl-type-{{ r.cert_type or 'both' }}" title="{{ ct.desc }}">{{ ct.label }}</span></td>
               <td class="cl-cert-state"><span class="badge cl-dash-status bg-{{ soft.get(r.status, 'secondary') }}-subtle text-{{ soft.get(r.status, 'secondary') }}-emphasis">{{ label.get(r.status, r.status) }}</span></td>
