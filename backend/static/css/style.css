@@ -2167,3 +2167,9 @@ body { background: #f8fafc; color: #1e293b; }
   .cl-pending-table .cl-pend-validity { display: none !important; }
   .cl-pending-table .cl-pend-sans     { grid-column: 1 / -1; grid-row: 3; font-size: .78rem; }
 }
+
+/* Dashboard: "Expiring in 30 days" sits under the full-width Recent requests, its items in columns */
+@media (min-width: 768px) {
+  .cl-expiring-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); }
+  .cl-expiring-grid > .list-group-item { border-width: 0 0 1px 0; border-right: 1px solid var(--ent-border); }
+}

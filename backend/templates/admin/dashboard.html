@@ -66,8 +66,8 @@
 </div>
 
 {% set badge_map = {'pending': 'warning', 'issued': 'success', 'revoked': 'danger', 'rejected': 'secondary'} %}
-<div class="row g-3 align-items-start">
-  <div class="col-xl-8">
+<div class="row g-3">
+  <div class="col-12">
     <div class="card border-0 shadow-sm">
       <div class="card-header bg-transparent d-flex flex-wrap align-items-center gap-2 py-2">
         <span class="fw-semibold text-nowrap me-1" id="dashActivityMeta">
@@ -117,14 +117,14 @@
     </div>
   </div>
 
-  <div class="col-xl-4 order-first order-xl-last">
+  <div class="col-12">
     <div class="card border-0 shadow-sm">
       <div class="card-header bg-transparent d-flex align-items-center justify-content-between py-2">
         <span class="fw-semibold"><i class="bi bi-clock-history text-warning me-2" aria-hidden="true"></i>Expiring in 30 days</span>
         {% if expiring_soon %}<a href="/admin/certificates?status=issued" class="small">All issued →</a>{% endif %}
       </div>
       {% if expiring_soon %}
-      <ul class="list-group list-group-flush cl-expiring">
+      <ul class="list-group list-group-flush cl-expiring cl-expiring-grid">
         {% for r in expiring_soon %}
         {% set left = (r.expires_at - now_naive).days %}
         <li class="list-group-item d-flex align-items-center justify-content-between gap-2">
