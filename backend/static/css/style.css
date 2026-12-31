@@ -2227,3 +2227,15 @@ body { background: #f8fafc; color: #1e293b; }
   .cl-history li { display: grid; grid-template-columns: 8.5rem minmax(0, 1fr); column-gap: .75rem; align-items: baseline; }
   .cl-history-when { display: inline; }
 }
+
+/* Certificate details, two columns: details | actions + history; deleting full width underneath */
+.cl-detail-grid { grid-template-areas: "main" "side" "foot"; }
+.cl-detail-foot { grid-area: foot; }
+.cl-detail-foot:not(:has(.card)) { display: none; }
+.cl-detail-side { display: flex; flex-direction: column; gap: 1rem; }
+@media (min-width: 992px) {
+  .cl-detail-grid { grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); grid-template-areas: "main side" "foot foot"; grid-template-rows: auto auto; }
+  .cl-detail-side { position: static; }
+}
+@media (min-width: 1200px) { .cl-detail-grid { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); } }
+.cl-detail-side .cl-history li { grid-template-columns: 7.6rem minmax(0, 1fr); }

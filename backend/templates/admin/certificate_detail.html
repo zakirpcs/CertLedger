@@ -116,24 +116,7 @@
     </div>
   </div>
 
-  {% if history %}
-  <div class="cl-detail-hist">
-    <div class="card border-0 shadow-sm">
-      <div class="card-header bg-transparent fw-semibold py-2"><i class="bi bi-clock-history me-2" aria-hidden="true"></i>History <span class="text-muted fw-normal small">· times in UTC</span></div>
-      <div class="card-body py-2">
-        <ol class="cl-history">
-          {% for e in history %}
-          <li>
-            <span class="cl-history-when"><time datetime="{{ e.at.isoformat() }}Z" title="{{ e.at.strftime('%Y-%m-%d %H:%M') }} UTC">{{ e.at.strftime('%Y-%m-%d %H:%M') }}</time></span>
-            <span><strong>{{ e.actor or 'someone' }}</strong>: {{ e.summary }}</span>
-          </li>
-          {% endfor %}
-        </ol>
-      </div>
-    </div>
-  </div>
-  {% endif %}
-
+  {#- Right column: what can be done now (sign/reject or revoke), then the history. -#}
   <div class="cl-detail-side">
     {% if cert_req.status == 'pending' %}
     <div class="card border-0 shadow-sm cl-detail-action cl-detail-action-warning">
@@ -186,11 +169,29 @@
       </div>
     </div>
     {% endif %}
+  {% if history %}
+    <div class="card border-0 shadow-sm cl-detail-history">
+      <div class="card-header bg-transparent fw-semibold py-2"><i class="bi bi-clock-history me-2" aria-hidden="true"></i>History <span class="text-muted fw-normal small">· times in UTC</span></div>
+      <div class="card-body py-2">
+        <ol class="cl-history">
+          {% for e in history %}
+          <li>
+            <span class="cl-history-when"><time datetime="{{ e.at.isoformat() }}Z" title="{{ e.at.strftime('%Y-%m-%d %H:%M') }} UTC">{{ e.at.strftime('%Y-%m-%d %H:%M') }}</time></span>
+            <span><strong>{{ e.actor or 'someone' }}</strong>: {{ e.summary }}</span>
+          </li>
+          {% endfor %}
+        </ol>
+      </div>
+    </div>
+  {% endif %}
+  </div>
 
+  {#- Bottom, full width: deleting (or why it can't be deleted yet). -#}
+  <div class="cl-detail-foot">
     {% set expired = cert_req.expires_at and cert_req.expires_at <= now_naive %}
     {% set what = {'pending': 'pending request', 'rejected': 'rejected request', 'revoked': 'revoked certificate'}.get(cert_req.status) %}
     {% if what %}
-    <div class="card border-0 shadow-sm {{ 'mt-3' if cert_req.status == 'pending' }}">
+    <div class="card border-0 shadow-sm">
       <div class="card-body py-2 d-flex align-items-center justify-content-between gap-2">
         {% if cert_req.status == 'revoked' and not expired %}
         <span class="small text-muted"><i class="bi bi-lock me-1" aria-hidden="true"></i>Can be deleted after it expires
